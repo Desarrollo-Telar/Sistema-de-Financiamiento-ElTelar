@@ -6,8 +6,9 @@ para El Telar S.A.
 
 from urllib.parse import quote
 from django.http import HttpResponse, Http404
+from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, render
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_POST
 
 from scripts.documentos import (
     generar_pagare_word,
@@ -29,6 +30,10 @@ from scripts.documentos import (
     generar_acta_word,
     extraer_datos_acta_desde_solicitud,
     obtener_datos_ejemplo_acta,
+    generar_pagare_acreedor_word,
+    extraer_datos_pagare_acreedor,
+    obtener_datos_ejemplo_pagare_acreedor,
+    generar_pagares_acreedores_desde_excel,
 )
 
 # MIME type oficial para archivos Microsoft Word .docx
@@ -444,6 +449,120 @@ def descargar_acta_credito(request, credit_id):
 descargar_acta_solicitud = descargar_acta_credito
 
 
+def _extraer_overrides_pagare_acreedor_request(request) -> dict:
+    """Extrae parámetros opcionales desde query string para personalizar el Pagaré de Acreedor."""
+    mapa_params = {
+        "ciudad": "ciudad",
+        "departamento": "departamento",
+        "fecha": "fecha",
+        "acreedor": "acreedor_nombre",
+        "cuenta": "cuenta_bancaria",
+        "banco": "banco_nombre",
+        "tasa": "tasa_mensual",
+        "forma_pago": "forma_pago_texto",
+    }
+    overrides = {}
+    for q_key, d_key in mapa_params.items():
+        val = request.GET.get(q_key)
+        if val:
+            overrides[d_key] = val
+
+    monto_raw = request.GET.get("monto")
+    if monto_raw:
+        try:
+            overrides["monto"] = float(monto_raw)
+        except ValueError:
+            pass
+
+    plazo_raw = request.GET.get("plazo")
+    if plazo_raw:
+        try:
+            overrides["plazo"] = int(plazo_raw)
+        except ValueError:
+            pass
+    return overrides
+
+
+@require_GET
+def descargar_pagare_acreedor_ejemplo(request):
+    """
+    Genera y descarga el Pagaré de Acreedor (.docx) de ejemplo.
+    """
+    datos = obtener_datos_ejemplo_pagare_acreedor()
+    overrides = _extraer_overrides_pagare_acreedor_request(request)
+    if overrides:
+        datos.update(overrides)
+
+    buffer = generar_pagare_acreedor_word(datos)
+    nombre_archivo = "pagare_de_acreedor_ejemplo.docx"
+    response = HttpResponse(buffer.getvalue(), content_type=DOCX_MIME_TYPE)
+    response["Content-Disposition"] = f'attachment; filename="{nombre_archivo}"'
+    response["Content-Length"] = len(buffer.getvalue())
+    return response
+
+
+@require_GET
+def descargar_pagare_acreedor(request, creditor_id):
+    """
+    Genera y descarga el Pagaré de Acreedor (.docx) a partir de una instancia real
+    del modelo Creditor (apps.accountings.models.Creditor).
+    """
+    from apps.accountings.models import Creditor
+    acreedor = get_object_or_404(Creditor.objects.select_related("sucursal"), id=creditor_id)
+    overrides = _extraer_overrides_pagare_acreedor_request(request)
+
+    datos = extraer_datos_pagare_acreedor(acreedor, overrides=overrides or None)
+    buffer = generar_pagare_acreedor_word(datos)
+
+    codigo_raw = getattr(acreedor, "codigo_acreedor", None) or f"id_{acreedor.id}"
+    codigo_seguro = str(codigo_raw).replace("/", "-").replace(" ", "_")
+    nombre_archivo = f"pagare_acreedor_{codigo_seguro}.docx"
+
+    response = HttpResponse(buffer.getvalue(), content_type=DOCX_MIME_TYPE)
+    response["Content-Disposition"] = f'attachment; filename="{nombre_archivo}"'
+    response["Content-Length"] = len(buffer.getvalue())
+    return response
+
+
+@require_POST
+def descargar_pagares_acreedores_excel(request):
+    """
+    Recibe un archivo Excel (.xlsx/.xlsm) o CSV con el listado de acreedores
+    y retorna un archivo .zip con un Pagaré de Acreedor (.docx) por cada registro válido.
+    """
+    archivo = request.FILES.get("archivo_excel")
+    if not archivo:
+        return HttpResponse("Debe adjuntar un archivo Excel (.xlsx) o CSV.", status=400)
+
+    solo_no_migrados = request.POST.get("solo_no_migrados") in ("1", "true", "on", "si", "yes")
+
+    overrides = {}
+    if request.POST.get("cuenta"):
+        overrides["cuenta_bancaria"] = request.POST.get("cuenta").strip()
+    if request.POST.get("banco"):
+        overrides["banco_nombre"] = request.POST.get("banco").strip()
+
+    try:
+        zip_buffer, total = generar_pagares_acreedores_desde_excel(
+            archivo,
+            filename=archivo.name,
+            solo_no_migrados=solo_no_migrados,
+            overrides=overrides or None,
+        )
+    except ValueError as exc:
+        return HttpResponse(str(exc), status=400)
+    except Exception as exc:
+        return HttpResponse(f"Error al procesar el archivo: {exc}", status=500)
+
+    zip_bytes = zip_buffer.getvalue()
+    sufijo = "_no_migrados" if solo_no_migrados else ""
+    nombre_zip = f"pagares_acreedores{sufijo}_{total}_docs.zip"
+    response = HttpResponse(zip_bytes, content_type="application/zip")
+    response["Content-Disposition"] = f'attachment; filename="{nombre_zip}"'
+    response["Content-Length"] = len(zip_bytes)
+    return response
+
+
 def panel_descarga_pagare(request):
     """
     Página web interactiva con botones y enlaces directos para descargar
@@ -456,6 +575,7 @@ def panel_descarga_pagare(request):
         except (ValueError, Http404):
             pass
 
+    csrf_token_val = get_token(request)
     html_content = """
     <!DOCTYPE html>
     <html lang="es">
@@ -573,6 +693,39 @@ def panel_descarga_pagare(request):
                         </div>
                     </div>
 
+                    <!-- DOCUMENTO 6: PAGARÉ DE ACREEDOR -->
+                    <div class="doc-card">
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <div>
+                                <span class="badge bg-dark badge-tag">ACREEDORES (CREDITOR)</span>
+                                <h5 class="mt-1 mb-1 font-weight-bold text-dark">6. Pagaré de Acreedor</h5>
+                                <div class="text-muted small">Título de crédito libre de protesto emitido por El Telar S.A. a favor del acreedor con hojas de aceptación firmadas por los socios.</div>
+                            </div>
+                            <a href="/documentos/pagare-acreedor/ejemplo/" class="btn btn-download-primary btn-sm">
+                                📥 Descargar (.docx)
+                            </a>
+                        </div>
+                        <hr class="my-3">
+                        <form method="POST" action="/documentos/pagare-acreedor/excel/" enctype="multipart/form-data" class="row g-2 align-items-center">
+                            <input type="hidden" name="csrfmiddlewaretoken" value="__CSRF_TOKEN__">
+                            <div class="col-12">
+                                <div class="small fw-semibold text-secondary mb-1">Generación masiva desde Excel (.xlsx) o CSV (.csv):</div>
+                            </div>
+                            <div class="col-md-7">
+                                <input type="file" name="archivo_excel" class="form-control form-control-sm" accept=".xlsx,.xlsm,.csv" required>
+                            </div>
+                            <div class="col-md-5 d-flex align-items-center justify-content-between gap-2">
+                                <div class="form-check mb-0">
+                                    <input class="form-check-input" type="checkbox" name="solo_no_migrados" id="chkSoloNoMigrados" value="1">
+                                    <label class="form-check-label small text-muted" for="chkSoloNoMigrados">Solo no migrados</label>
+                                </div>
+                                <button type="submit" class="btn btn-download-secondary btn-sm">
+                                    📦 Generar ZIP
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
                     <hr class="my-4">
 
                     <!-- Descargar por Crédito del Sistema -->
@@ -599,7 +752,8 @@ def panel_descarga_pagare(request):
                             <li class="mb-1">🔹 <strong>Contrato Directo por ID (Solicitud/Crédito):</strong> <code>/documentos/contrato/directo/&lt;credit_id&gt;/</code></li>
                             <li class="mb-1">🔹 <strong>Contrato con Fiador(es) por ID (Solicitud/Crédito):</strong> <code>/documentos/contrato/fiador/&lt;credit_id&gt;/</code></li>
                             <li class="mb-1">🔹 <strong>Resolución Comité por ID (Solicitud/Crédito):</strong> <code>/documentos/resolucion/&lt;credit_id&gt;/</code></li>
-                            <li>🔹 <strong>Acta Notarial por ID (Solicitud/Crédito):</strong> <code>/documentos/acta/&lt;credit_id&gt;/</code></li>
+                            <li class="mb-1">🔹 <strong>Acta Notarial por ID (Solicitud/Crédito):</strong> <code>/documentos/acta/&lt;credit_id&gt;/</code></li>
+                            <li>🔹 <strong>Pagaré de Acreedor por ID (Creditor):</strong> <code>/documentos/pagare-acreedor/&lt;creditor_id&gt;/</code></li>
                         </ul>
                     </div>
                 </div>
@@ -608,4 +762,4 @@ def panel_descarga_pagare(request):
     </body>
     </html>
     """
-    return HttpResponse(html_content)
+    return HttpResponse(html_content.replace("__CSRF_TOKEN__", csrf_token_val))

@@ -1059,7 +1059,7 @@ def extraer_datos_base_contrato_desde_solicitud(solicitud) -> dict:
     ciudad = "Cobán"
     departamento = "Alta Verapaz"
     empresa_direccion = (
-        "octava avenida uno guion doce, zona uno, de la jurisdicción municipal de Cobán del departamento de Alta Verapaz"
+        "octava avenida uno guion doce, zona uno, de Cobán Alta Verapaz"
     )
     empresa_cuenta = "3696008759"
     

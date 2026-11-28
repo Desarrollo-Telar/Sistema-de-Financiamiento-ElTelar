@@ -47,6 +47,16 @@ from .acta import (
     cui_dpi_a_letras_acta,
     digitos_a_letras_minusculas,
 )
+from .pagare_de_acreedor import (
+    generar_pagare_acreedor_word,
+    generar_pagare_acreedor_desde_modelo,
+    generar_pagare_de_acreedor,
+    extraer_datos_pagare_acreedor,
+    obtener_datos_ejemplo_pagare_acreedor,
+    resolver_acreedor,
+    leer_acreedores_desde_excel,
+    generar_pagares_acreedores_desde_excel,
+)
 from .helpers import (
     FECHA_NACIMIENTO_EDGAR_ALVARADO,
     FECHA_NACIMIENTO_GRECIA_RODRIGUEZ,
@@ -111,6 +121,15 @@ __all__ = [
     "hora_a_texto_notarial",
     "cui_dpi_a_letras_acta",
     "digitos_a_letras_minusculas",
+    # Pagaré de Acreedor (Creditor)
+    "generar_pagare_acreedor_word",
+    "generar_pagare_acreedor_desde_modelo",
+    "generar_pagare_de_acreedor",
+    "extraer_datos_pagare_acreedor",
+    "obtener_datos_ejemplo_pagare_acreedor",
+    "resolver_acreedor",
+    "leer_acreedores_desde_excel",
+    "generar_pagares_acreedores_desde_excel",
     # Helpers
     "FECHA_NACIMIENTO_EDGAR_ALVARADO",
     "FECHA_NACIMIENTO_GRECIA_RODRIGUEZ",

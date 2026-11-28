@@ -27,5 +27,8 @@ from .documentos_views import (
     descargar_acta_ejemplo,
     descargar_acta_credito,
     descargar_acta_solicitud,
+    descargar_pagare_acreedor_ejemplo,
+    descargar_pagare_acreedor,
+    descargar_pagares_acreedores_excel,
     panel_descarga_pagare,
 )
