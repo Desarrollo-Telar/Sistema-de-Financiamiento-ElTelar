@@ -33,6 +33,7 @@ export const urls = {
 
     // PLAN DE INVERSION (DESTINO)
     api_url_investment_plan: `${baseUrl}/plan_inversion/api/plan_inversion/`,
+    api_url_cliente_info_laboral: `${baseUrl}/plan_inversion/api/cliente-info-laboral/`,
 
     // IMAGENES
     api_url_imagen: `${baseUrl}/imagen/api/imagen/`,
@@ -89,6 +90,7 @@ export const urls_p = {
 
     // PLAN DE INVERSION (DESTINO)
     api_url_investment_plan: `${baseUrl}/plan_inversion/api/plan_inversion/`,
+    api_url_cliente_info_laboral: `${baseUrl}/plan_inversion/api/cliente-info-laboral/`,
 
     // IMAGENES
     api_url_imagen: `${baseUrl}/imagen/api/imagen/`,

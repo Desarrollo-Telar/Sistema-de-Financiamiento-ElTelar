@@ -542,10 +542,20 @@ def formatear_direccion_notarial(addr_obj) -> str:
     if isinstance(addr_obj, str):
         return addr_obj.strip()
 
-    street = str(getattr(addr_obj, "street", "") or "").strip()
-    number = str(getattr(addr_obj, "number", "") or "").strip()
-    state = str(getattr(addr_obj, "state", "") or "").strip()  # Municipio en Address
-    city = str(getattr(addr_obj, "city", "") or "").strip()    # Departamento en Address
+    def _limpiar_campo(valor) -> str:
+        txt = str(valor or "").strip()
+        return "" if txt.upper() in ("N/A", "---", "NONE", "NULL") else txt
+
+    if isinstance(addr_obj, dict):
+        street = _limpiar_campo(addr_obj.get("street"))
+        number = _limpiar_campo(addr_obj.get("number"))
+        state = _limpiar_campo(addr_obj.get("state"))  # Municipio en Address
+        city = _limpiar_campo(addr_obj.get("city"))    # Departamento en Address
+    else:
+        street = _limpiar_campo(getattr(addr_obj, "street", ""))
+        number = _limpiar_campo(getattr(addr_obj, "number", ""))
+        state = _limpiar_campo(getattr(addr_obj, "state", ""))  # Municipio en Address
+        city = _limpiar_campo(getattr(addr_obj, "city", ""))    # Departamento en Address
 
     partes = []
     if street:
@@ -568,6 +578,8 @@ def formatear_direccion_notarial(addr_obj) -> str:
 
     if partes:
         return ", ".join(partes)
+    if isinstance(addr_obj, dict):
+        return ""
     if hasattr(addr_obj, "direccion") and callable(addr_obj.direccion):
         try:
             return str(addr_obj.direccion())
@@ -732,7 +744,65 @@ def extraer_persona_notarial(persona, default_genero: str = "F") -> dict:
     }
 
 
-def construir_texto_garantia_item(tipo_garantia: str, specs: dict | None = None, descripcion: str = "") -> str:
+def construir_specs_laboral_desde_cliente(cliente) -> dict:
+    """
+    Construye un diccionario de especificaciones compatible con garantía LABORAL
+    a partir de WorkingInformation y Address(type_address='Dirección de Trabajo')
+    de un Customer. Se utiliza como respaldo cuando la solicitud no trae una
+    garantía LABORAL registrada directamente.
+    """
+    specs: dict = {}
+    if cliente is None:
+        return specs
+
+    wi = getattr(cliente, "_mock_working_info", None)
+    if wi is None:
+        try:
+            from apps.FinancialInformation.models import WorkingInformation
+            wi = WorkingInformation.objects.filter(customer_id=cliente).first()
+        except Exception:
+            wi = None
+
+    if wi is not None:
+        specs.update({
+            "company_name": str(getattr(wi, "company_name", "") or "").strip(),
+            "position": str(getattr(wi, "position", "") or "").strip(),
+            "source_of_income": str(getattr(wi, "source_of_income", "") or "").strip(),
+            "employment_status": str(getattr(wi, "employment_status", "") or "").strip(),
+            "income_detail": str(getattr(wi, "income_detail", "") or "").strip(),
+            "description": str(getattr(wi, "description", "") or "").strip(),
+        })
+
+    addr_trabajo = getattr(cliente, "_mock_work_address", None)
+    if addr_trabajo is None:
+        try:
+            from apps.addresses.models import Address
+            addr_trabajo = Address.objects.filter(
+                customer_id=cliente,
+                type_address="Dirección de Trabajo",
+            ).first()
+        except Exception:
+            addr_trabajo = None
+
+    if addr_trabajo is not None:
+        specs.update({
+            "street": str(getattr(addr_trabajo, "street", "") or "").strip(),
+            "number": str(getattr(addr_trabajo, "number", "") or "").strip(),
+            "state": str(getattr(addr_trabajo, "state", "") or "").strip(),
+            "city": str(getattr(addr_trabajo, "city", "") or "").strip(),
+            "country": str(getattr(addr_trabajo, "country", "") or "").strip(),
+            "type_address": str(getattr(addr_trabajo, "type_address", "") or "Dirección de Trabajo").strip(),
+        })
+
+    return specs
+
+
+def construir_texto_garantia_item(
+    tipo_garantia: str,
+    specs: dict | None = None,
+    descripcion: str = "",
+    genero: str = "M",
+) -> str:
    
     tipo = str(tipo_garantia or "MOBILIARIA").strip().upper()
     specs = specs if isinstance(specs, dict) else {}
@@ -849,17 +919,55 @@ def construir_texto_garantia_item(tipo_garantia: str, specs: dict | None = None,
                 pass
         return " ".join(partes)
 
-    if tipo == "LABORAL":
-        lugar = (
-            specs.get("company_name")
-            or specs.get("lugar_trabajo")
-            or specs.get("Lugar_de_Trabajo")
-            or desc_extra
-            or "la entidad donde laboro"
+    if tipo in ("LABORAL", "GARANTIA LABORAL", "TRABAJO"):
+        def _limpiar(val) -> str:
+            s = str(val or "").strip()
+            return "" if s.upper() in ("N/A", "---", "NONE", "NULL") else s
+
+        es_fem = str(genero or "M").strip().upper().startswith("F")
+        empl = "empleada" if es_fem else "empleado"
+
+        empresa = (
+            _limpiar(specs.get("company_name"))
+            or _limpiar(specs.get("lugar_trabajo"))
+            or _limpiar(specs.get("Lugar_de_Trabajo"))
         )
-        puesto = str(specs.get("position") or specs.get("puesto") or "").strip()
-        puesto_txt = f" en el puesto de {puesto}" if puesto else ""
-        return f"el sueldo y salario que devengo como empleado de {lugar}{puesto_txt}, así como con la totalidad de mis bienes presentes y futuros"
+        puesto = _limpiar(specs.get("position") or specs.get("puesto"))
+        fuente = _limpiar(specs.get("source_of_income"))
+        desc_lab = _limpiar(specs.get("description"))
+        detalle_ing = _limpiar(specs.get("income_detail"))
+        desc_ext = _limpiar(desc_extra)
+
+        dir_trabajo = formatear_direccion_notarial(specs)
+        if not dir_trabajo:
+            dir_trabajo = _limpiar(specs.get("direccion_trabajo") or specs.get("ubicacion"))
+
+        if fuente.lower() == "negocio propio":
+            lugar = empresa or desc_ext
+            if lugar:
+                base = f"los ingresos provenientes de mi negocio propio denominado {lugar}"
+            else:
+                base = "los ingresos provenientes de mi negocio propio"
+            if puesto:
+                base += f", desempeñándome como {puesto}"
+            if desc_lab and desc_lab.lower() not in base.lower():
+                base += f", {desc_lab}"
+            if dir_trabajo:
+                base += f", ubicado en {dir_trabajo}"
+        else:
+            lugar = empresa or desc_ext or "la entidad donde laboro"
+            base = f"el sueldo y salario que devengo como {empl} de {lugar}"
+            if puesto:
+                base += f", en el puesto de {puesto}"
+            if desc_lab and desc_lab.lower() not in base.lower():
+                base += f" ({desc_lab})"
+            if dir_trabajo:
+                base += f", con lugar de trabajo ubicado en {dir_trabajo}"
+
+        if detalle_ing and detalle_ing.lower() not in base.lower():
+            base += f", {detalle_ing}"
+
+        return f"{base}, así como con la totalidad de mis bienes presentes y futuros"
 
     if desc_extra:
         return desc_extra

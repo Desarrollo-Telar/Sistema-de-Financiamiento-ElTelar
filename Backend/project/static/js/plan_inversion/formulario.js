@@ -38,6 +38,31 @@ function obtenerWorkingInfoCliente() {
     }
 }
 
+const fiadorWorkingInfoCache = {};
+
+async function obtenerWorkingInfoPorClienteId(customerId) {
+    if (!customerId) return {};
+    const key = String(customerId).trim();
+    if (!key) return {};
+    if (Object.prototype.hasOwnProperty.call(fiadorWorkingInfoCache, key)) {
+        return fiadorWorkingInfoCache[key];
+    }
+    try {
+        const response = await axios.get(`${urls_p.api_url_cliente_info_laboral}${encodeURIComponent(key)}/`);
+        const data = (response && response.data && typeof response.data === 'object') ? response.data : {};
+        fiadorWorkingInfoCache[key] = data;
+        return data;
+    } catch (error) {
+        console.error('Error al obtener información laboral del fiador:', error);
+        return {};
+    }
+}
+
+function tieneValoresEspecificaciones(specs) {
+    if (!specs || typeof specs !== 'object') return false;
+    return Object.values(specs).some(val => val !== null && val !== '' && val !== undefined);
+}
+
 // ==========================================================================
 // TOAST NOTIFICATIONS HELPER
 // ==========================================================================
@@ -277,7 +302,7 @@ if (tipoPagare) tipoPagare.addEventListener("change", actualizarVisibilidadPagar
 // ==========================================================================
 // AGREGAR FIADORES DINÁMICOS CON REGISTRO DE GARANTÍAS PROPIAS
 // ==========================================================================
-function renderDynamicFiadorFields(filaId) {
+async function renderDynamicFiadorFields(filaId) {
     const $fila = $(`#${filaId}`);
     if (!$fila.length) return;
 
@@ -294,6 +319,36 @@ function renderDynamicFiadorFields(filaId) {
     }
 
     $containerWrap.show();
+
+    if (tipo === 'LABORAL') {
+        const fiadorCustomerId = $fila.find('.fiador_select').val();
+        let defaultValues = {};
+        if (fiadorCustomerId) {
+            const key = String(fiadorCustomerId).trim();
+            if (!Object.prototype.hasOwnProperty.call(fiadorWorkingInfoCache, key)) {
+                $fieldsContainer.html(`
+                    <div class="col-12 py-3 text-center text-muted small">
+                        <span class="spinner-border spinner-border-sm text-danger me-2" role="status"></span>
+                        Cargando información laboral y dirección de trabajo del fiador...
+                    </div>
+                `);
+            }
+            defaultValues = await obtenerWorkingInfoPorClienteId(fiadorCustomerId);
+
+            const $filaActual = $(`#${filaId}`);
+            if (
+                !$filaActual.length ||
+                ($filaActual.find('.fiador-gar-tipo').val() || '') !== 'LABORAL' ||
+                String($filaActual.find('.fiador_select').val() || '') !== String(fiadorCustomerId) ||
+                ($("#estado_aprobacion").val() || "").toUpperCase() !== "ACEPTADO"
+            ) {
+                return;
+            }
+        }
+        $fieldsContainer.html(generarHTMLCamposEspecificacion(tipo, `${filaId}_spec_`, defaultValues));
+        return;
+    }
+
     $fieldsContainer.html(generarHTMLCamposEspecificacion(tipo, `${filaId}_spec_`));
 }
 
@@ -552,6 +607,9 @@ function agregarFilaFiador(idPreload = null, textPreload = null, garantiasPreloa
         const $toggleWrap = nuevaFila.find('.fiador-garantia-toggle-wrapper');
         if (val) {
             $toggleWrap.slideDown(200);
+            if (nuevaFila.find('.toggle-fiador-garantia').is(':checked')) {
+                renderDynamicFiadorFields(filaId);
+            }
         } else {
             $toggleWrap.slideUp(180);
             nuevaFila.find('.toggle-fiador-garantia').prop('checked', false);
@@ -1530,14 +1588,34 @@ function evaluarNotarioModal() {
     }
 }
 
-$("#modal_garantia_tipo").on("change", function () {
+$("#modal_garantia_tipo").on("change", async function () {
     const tipo = $(this).val();
     $("#modal_spec_tipo_nombre").text(tipo);
     const index = parseInt($("#modal_edit_index").val());
     const fiadorFilaId = $("#modal_edit_fiador_id").val() || "";
     const targetList = fiadorFilaId ? (fiadoresGarantiasMap[fiadorFilaId] || []) : guaranteeList;
-    const existingSpecs = (!isNaN(index) && targetList[index] && targetList[index].tipo === tipo) ? targetList[index].especificaciones : {};
-    
+    let existingSpecs = (!isNaN(index) && targetList[index] && targetList[index].tipo === tipo) ? (targetList[index].especificaciones || {}) : {};
+
+    if (tipo === 'LABORAL' && !tieneValoresEspecificaciones(existingSpecs)) {
+        if (fiadorFilaId) {
+            const fiadorCustomerId = $(`#${fiadorFilaId}`).find('.fiador_select').val();
+            if (fiadorCustomerId) {
+                $("#modal_dynamic_fields").html(`
+                    <div class="col-12 py-3 text-center text-muted small">
+                        <span class="spinner-border spinner-border-sm text-danger me-2" role="status"></span>
+                        Cargando información laboral del fiador...
+                    </div>
+                `);
+                existingSpecs = await obtenerWorkingInfoPorClienteId(fiadorCustomerId);
+                if ($("#modal_garantia_tipo").val() !== 'LABORAL' || ($("#modal_edit_fiador_id").val() || "") !== fiadorFilaId) {
+                    return;
+                }
+            }
+        } else {
+            existingSpecs = obtenerWorkingInfoCliente();
+        }
+    }
+
     $("#modal_dynamic_fields").html(generarHTMLCamposEspecificacion(tipo, 'modal_json_', existingSpecs));
     evaluarNotarioModal();
 });
@@ -1546,7 +1624,7 @@ $("#modal_garantia_valor").on("keyup change", function () {
     evaluarNotarioModal();
 });
 
-function abrirModalEdicionGarantia(index, fiadorFilaId = null) {
+async function abrirModalEdicionGarantia(index, fiadorFilaId = null) {
     const targetList = fiadorFilaId ? (fiadoresGarantiasMap[fiadorFilaId] || []) : guaranteeList;
     if (isNaN(index) || index < 0 || index >= targetList.length) {
         return;
@@ -1559,9 +1637,6 @@ function abrirModalEdicionGarantia(index, fiadorFilaId = null) {
     $("#modal_spec_tipo_nombre").text(g.tipo);
     $("#modal_garantia_desc").val(g.descripcion || "");
     $("#modal_garantia_valor").val(g.valor || "");
-
-    // Cargar campos dinámicos con los valores existentes
-    $("#modal_dynamic_fields").html(generarHTMLCamposEspecificacion(g.tipo, 'modal_json_', g.especificaciones || {}));
 
     // Cargar notario si aplica
     if (g.tipo === "CHEQUE / PAGARE" && parseFloat(g.valor) > 500) {
@@ -1583,7 +1658,7 @@ function abrirModalEdicionGarantia(index, fiadorFilaId = null) {
         $("#modal_contenedor_notificar_notario").hide();
     }
 
-    // Abrir Modal Bootstrap
+    // Abrir Modal Bootstrap inmediatamente para mostrar spinner si consulta API
     const modalEl = document.getElementById('modalEditarGarantia');
     if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
         const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
@@ -1591,6 +1666,29 @@ function abrirModalEdicionGarantia(index, fiadorFilaId = null) {
     } else {
         $(modalEl).modal('show');
     }
+
+    // Cargar campos dinámicos con los valores existentes (o autocompletar si es LABORAL sin datos)
+    let specsToLoad = g.especificaciones || {};
+    if (g.tipo === 'LABORAL' && !tieneValoresEspecificaciones(specsToLoad)) {
+        if (fiadorFilaId) {
+            const fiadorCustomerId = $(`#${fiadorFilaId}`).find('.fiador_select').val();
+            if (fiadorCustomerId) {
+                $("#modal_dynamic_fields").html(`
+                    <div class="col-12 py-3 text-center text-muted small">
+                        <span class="spinner-border spinner-border-sm text-danger me-2" role="status"></span>
+                        Cargando información laboral del fiador...
+                    </div>
+                `);
+                specsToLoad = await obtenerWorkingInfoPorClienteId(fiadorCustomerId);
+                if ($("#modal_garantia_tipo").val() !== 'LABORAL' || ($("#modal_edit_fiador_id").val() || "") !== String(fiadorFilaId)) {
+                    return;
+                }
+            }
+        } else {
+            specsToLoad = obtenerWorkingInfoCliente();
+        }
+    }
+    $("#modal_dynamic_fields").html(generarHTMLCamposEspecificacion(g.tipo, 'modal_json_', specsToLoad));
 }
 
 $(document).on('click', '.btn-editar-garantia', function () {

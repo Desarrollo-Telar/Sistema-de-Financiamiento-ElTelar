@@ -25,6 +25,7 @@ from .helpers import (
     edad_notarial_desde_fecha,
     fecha_a_texto_notarial,
     resolver_solicitud_o_credito,
+    construir_specs_laboral_desde_cliente,
     construir_texto_garantia_item,
     extraer_datos_base_contrato_desde_solicitud,
 )
@@ -378,6 +379,7 @@ def extraer_datos_contrato_deudor_directo_desde_solicitud(solicitud, overrides: 
 
     textos_garantia = []
     tipo_garantia_principal = None
+    deudor_genero = datos.get("deudor_genero", "F")
 
     if isinstance(garantias_raw, list):
         for g in garantias_raw:
@@ -388,9 +390,9 @@ def extraer_datos_contrato_deudor_directo_desde_solicitud(solicitud, overrides: 
                 continue
             if not tipo_garantia_principal and tg:
                 tipo_garantia_principal = tg
-            specs = g.get("especificaciones") or {}
+            specs = g.get("especificaciones") if isinstance(g.get("especificaciones"), dict) else {}
             desc = g.get("descripcion") or ""
-            txt_g = construir_texto_garantia_item(tg or "MOBILIARIA", specs, desc)
+            txt_g = construir_texto_garantia_item(tg or "MOBILIARIA", specs, desc, genero=deudor_genero)
             if txt_g:
                 textos_garantia.append(txt_g)
 
@@ -406,42 +408,22 @@ def extraer_datos_contrato_deudor_directo_desde_solicitud(solicitud, overrides: 
                 if not tipo_garantia_principal:
                     tipo_garantia_principal = tg
                 specs = det.especificaciones if isinstance(det.especificaciones, dict) else {}
-                txt_g = construir_texto_garantia_item(tg, specs, "")
+                txt_g = construir_texto_garantia_item(tg, specs, "", genero=deudor_genero)
                 if txt_g:
                     textos_garantia.append(txt_g)
         except Exception:
             pass
 
-    # Respaldo con WorkingInformation del cliente si no hay garantías cargadas en la solicitud
+    # Respaldo con WorkingInformation + Dirección de Trabajo del cliente si no hay garantías cargadas en la solicitud
     if not textos_garantia:
         cliente = getattr(solicitud, "customer_id", None)
-        wi = getattr(cliente, "_mock_working_info", None) if cliente else None
-        if wi is None and cliente is not None:
-            try:
-                from apps.FinancialInformation.models import WorkingInformation
-                wi = WorkingInformation.objects.filter(customer_id=cliente).first()
-            except Exception:
-                wi = None
-
-        if wi is not None:
-            empresa_lab = str(getattr(wi, "company_name", "") or "").strip()
-            puesto_lab = str(getattr(wi, "position", "") or "").strip()
-            fuente_lab = str(getattr(wi, "source_of_income", "") or "").strip()
-            if empresa_lab and empresa_lab.upper() not in ("N/A", "---"):
-                if fuente_lab == "Negocio Propio":
-                    tipo_garantia_principal = "MOBILIARIA"
-                    textos_garantia.append(
-                        f"garantía mobiliaria sobre mi negocio propio denominado {empresa_lab}, "
-                        "así como con la totalidad de mis bienes presentes y futuros"
-                    )
-                else:
-                    tipo_garantia_principal = "LABORAL"
-                    empl = "empleado" if datos.get("deudor_genero") == "M" else "empleada"
-                    cargo_txt = f", como {puesto_lab}" if puesto_lab else ""
-                    textos_garantia.append(
-                        f"el sueldo que devengo como {empl} de {empresa_lab}{cargo_txt}, "
-                        "así como con la totalidad de mis bienes presentes y futuros"
-                    )
+        specs_wi = construir_specs_laboral_desde_cliente(cliente)
+        empresa_lab = str(specs_wi.get("company_name") or "").strip()
+        if empresa_lab and empresa_lab.upper() not in ("N/A", "---", "NONE"):
+            tipo_garantia_principal = "LABORAL"
+            textos_garantia.append(
+                construir_texto_garantia_item("LABORAL", specs_wi, genero=deudor_genero)
+            )
 
     if textos_garantia:
         datos["tipo_garantia"] = tipo_garantia_principal or "MOBILIARIA"

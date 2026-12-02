@@ -28,6 +28,7 @@ from .helpers import (
     ordinal,
     resolver_solicitud_o_credito,
     extraer_persona_notarial,
+    construir_specs_laboral_desde_cliente,
     construir_texto_garantia_item,
     extraer_datos_base_contrato_desde_solicitud,
     _obtener_acta_solicitud,
@@ -216,7 +217,7 @@ def obtener_datos_ejemplo_con_fiador(cantidad_fiadores: int = 1) -> dict:
     }
 
 
-def _construir_texto_garantias_lista(garantias_lista: list | None) -> tuple[str | None, str]:
+def _construir_texto_garantias_lista(garantias_lista: list | None, genero: str = "M") -> tuple[str | None, str]:
     """
     Construye (tipo_principal, texto_unido) a partir de una lista de garantías
     usando construir_texto_garantia_item (misma dinámica que contrato_deudor_directo).
@@ -236,7 +237,7 @@ def _construir_texto_garantias_lista(garantias_lista: list | None) -> tuple[str 
             tipo_principal = tg
         specs = g.get("especificaciones") if isinstance(g.get("especificaciones"), dict) else {}
         desc = g.get("descripcion") or ""
-        txt_g = construir_texto_garantia_item(tg or "MOBILIARIA", specs, desc)
+        txt_g = construir_texto_garantia_item(tg or "MOBILIARIA", specs, desc, genero=genero)
         if txt_g:
             textos.append(txt_g)
 
@@ -284,8 +285,12 @@ def _preparar_un_fiador(f: dict, default_deudor_nombre: str = "") -> dict:
         item["dpi_formateado"] = item.get("dpi_formateado") or ""
 
     # Texto de Garantía
+    genero_f = item.get("genero") or ("F" if str(item.get("nacionalidad", "")).lower().endswith("a") else "M")
     if not item.get("garantia_texto"):
-        tipo_desde_lista, texto_desde_lista = _construir_texto_garantias_lista(item.get("garantias"))
+        tipo_desde_lista, texto_desde_lista = _construir_texto_garantias_lista(
+            item.get("garantias"),
+            genero=genero_f,
+        )
         if texto_desde_lista:
             item["tipo_garantia"] = tipo_desde_lista or "MOBILIARIA"
             item["garantia_texto"] = texto_desde_lista
@@ -300,6 +305,7 @@ def _preparar_un_fiador(f: dict, default_deudor_nombre: str = "") -> dict:
                 item["garantia_texto"] = construir_texto_garantia_item(
                     "LABORAL",
                     {"lugar_trabajo": lugar} if lugar else {},
+                    genero=genero_f,
                 )
     else:
         item["tipo_garantia"] = (item.get("tipo_garantia") or "LABORAL").upper()
@@ -826,6 +832,7 @@ def _construir_fiador_notarial_desde_customer(
     si el fiador no registra garantías propias, aplica la modalidad LABORAL de helpers.
     """
     persona = extraer_persona_notarial(cust_obj, default_genero="M")
+    fiador_genero = persona["genero"]
     specs_extra = specs_extra if isinstance(specs_extra, dict) else {}
     fiador_garantias = fiador_garantias if isinstance(fiador_garantias, list) else []
 
@@ -835,27 +842,31 @@ def _construir_fiador_notarial_desde_customer(
     if lugar_trabajo.upper() in ("N/A", "---", "NONE"):
         lugar_trabajo = ""
 
-    # Buscar WorkingInformation real o mock
-    wi = getattr(cust_obj, "_mock_working_info", None)
-    if wi is None:
-        try:
-            from apps.FinancialInformation.models import WorkingInformation
-            wi = WorkingInformation.objects.filter(customer_id=cust_obj).first()
-        except Exception:
-            wi = None
-
-    empresa_lab = ""
-    if wi is not None:
-        empresa_lab = str(getattr(wi, "company_name", "") or "").strip()
-        if empresa_lab and empresa_lab.upper() not in ("N/A", "---") and not lugar_trabajo:
-            lugar_trabajo = empresa_lab
-
-    # 1. Prioridad: garantías registradas directamente en el fiador (fiador = [{"id": ..., "garantias": [...]}])
+    # 1. Prioridad: garantías registradas directamente en el fiador dentro de la solicitud
+    #    (fiador = [{"id": ..., "garantias": [...]}], incluyendo garantía LABORAL con sus datos y dirección de trabajo)
     if not garantia_texto and fiador_garantias:
-        tipo_desde_f, texto_desde_f = _construir_texto_garantias_lista(fiador_garantias)
+        tipo_desde_f, texto_desde_f = _construir_texto_garantias_lista(
+            fiador_garantias,
+            genero=fiador_genero,
+        )
         if texto_desde_f:
             tipo_garantia = tipo_desde_f
             garantia_texto = texto_desde_f
+        for gf in fiador_garantias:
+            if not isinstance(gf, dict):
+                continue
+            tg_gf = str(gf.get("tipo") or gf.get("tipo_garantia") or "").strip().upper()
+            if tg_gf in ("LABORAL", "GARANTIA LABORAL", "TRABAJO"):
+                sp_gf = gf.get("especificaciones") if isinstance(gf.get("especificaciones"), dict) else {}
+                emp_gf = str(
+                    sp_gf.get("company_name")
+                    or sp_gf.get("lugar_trabajo")
+                    or sp_gf.get("Lugar_de_Trabajo")
+                    or ""
+                ).strip()
+                if emp_gf and emp_gf.upper() not in ("N/A", "---", "NONE"):
+                    lugar_trabajo = emp_gf
+                    break
 
     # 2. Respaldo retrocompatible: garantía de activo cuyo Titular coincida explícitamente con este fiador
     if not garantia_texto and asset_guarantees:
@@ -873,17 +884,32 @@ def _construir_fiador_notarial_desde_customer(
             if titular and (titular == nom_norm or nom_norm in titular or titular in nom_norm):
                 tg_ag = str(ag.get("tipo") or ag.get("tipo_garantia") or "MOBILIARIA").strip().upper()
                 tipo_garantia = tg_ag
-                garantia_texto = construir_texto_garantia_item(tg_ag, ag_specs, ag.get("descripcion") or "")
+                garantia_texto = construir_texto_garantia_item(
+                    tg_ag,
+                    ag_specs,
+                    ag.get("descripcion") or "",
+                    genero=fiador_genero,
+                )
                 break
 
-    # 3. Si el fiador no registró garantías propias, se utiliza el formato LABORAL de helpers.construir_texto_garantia_item
+    # 3. Si el fiador no registró garantías propias en la solicitud, respaldo con WorkingInformation + Dirección de Trabajo
     if not garantia_texto:
         tipo_garantia = "LABORAL"
-        specs_laboral = {"lugar_trabajo": lugar_trabajo} if lugar_trabajo else {}
-        garantia_texto = construir_texto_garantia_item("LABORAL", specs_laboral)
+        specs_laboral = construir_specs_laboral_desde_cliente(cust_obj)
+        empresa_cli = str(specs_laboral.get("company_name") or "").strip()
+        if empresa_cli and empresa_cli.upper() not in ("N/A", "---", "NONE") and not lugar_trabajo:
+            lugar_trabajo = empresa_cli
+        elif lugar_trabajo and not empresa_cli:
+            specs_laboral["company_name"] = lugar_trabajo
+        garantia_texto = construir_texto_garantia_item(
+            "LABORAL",
+            specs_laboral,
+            genero=fiador_genero,
+        )
 
     item = {
         "nombre": persona["nombre"],
+        "genero": fiador_genero,
         "edad_letras": persona["edad_letras"],
         "edad_num": persona["edad_num"],
         "estado_civil": persona["estado_civil"],
@@ -1017,15 +1043,21 @@ def extraer_datos_contrato_con_fiador_desde_solicitud(solicitud, overrides: dict
             dpi_d = dict_specs.get("dpi") or dict_specs.get("identification_number") or ""
             cui_l, dpi_f = cui_dpi_a_letras(dpi_d, con_espacio=True) if dpi_d else ("", "")
             edad_n = dict_specs.get("edad_num") or dict_specs.get("edad") or ""
-            tipo_d, gar_txt_d = _construir_texto_garantias_lista(f_garantias)
+            genero_d = dict_specs.get("genero") or ("F" if str(dict_specs.get("nacionalidad", "")).lower().endswith("a") else "M")
+            tipo_d, gar_txt_d = _construir_texto_garantias_lista(f_garantias, genero=genero_d)
             if not gar_txt_d:
                 gar_txt_d = dict_specs.get("garantia_texto") or ""
             if not gar_txt_d:
                 lugar_d = str(dict_specs.get("lugar_trabajo") or dict_specs.get("Lugar_de_Trabajo") or "").strip()
                 tipo_d = "LABORAL"
-                gar_txt_d = construir_texto_garantia_item("LABORAL", {"lugar_trabajo": lugar_d} if lugar_d else {})
+                gar_txt_d = construir_texto_garantia_item(
+                    "LABORAL",
+                    {"lugar_trabajo": lugar_d} if lugar_d else {},
+                    genero=genero_d,
+                )
             fiador_item = {
                 "nombre": str(nom_d).strip().upper(),
+                "genero": genero_d,
                 "edad_letras": dict_specs.get("edad_letras") or (edad_a_letras(edad_n) if edad_n else "mayor"),
                 "edad_num": edad_n,
                 "estado_civil": dict_specs.get("estado_civil") or "soltero",
@@ -1172,7 +1204,10 @@ def extraer_datos_contrato_con_fiador_desde_solicitud(solicitud, overrides: dict
         if not pertenece_a_fiador:
             garantias_deudor_filtradas.append(ag)
 
-    _, deudor_garantias_texto = _construir_texto_garantias_lista(garantias_deudor_filtradas)
+    _, deudor_garantias_texto = _construir_texto_garantias_lista(
+        garantias_deudor_filtradas,
+        genero=datos.get("deudor_genero", "F"),
+    )
     if deudor_garantias_texto:
         datos["deudor_garantias_texto"] = deudor_garantias_texto
 

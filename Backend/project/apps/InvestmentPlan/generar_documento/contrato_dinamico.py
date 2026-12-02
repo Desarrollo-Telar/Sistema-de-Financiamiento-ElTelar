@@ -219,20 +219,22 @@ def texto(credito, garantias):
     Los datos faltantes se marcan con [CORCHETES] para revisión.
     """
     fiadores_list = []
-    sucursal =  credito.sucursal
+    fiadores_con_garantias = []
+    sucursal = credito.sucursal
 
     if credito.fiador:
         if isinstance(credito.fiador, list):
             for f_data in credito.fiador:
-                f_obj = Customer.objects.filter(id=f_data.get('id')).first()
-                if f_obj:
-                    fiadores_list.append(f_obj)
-                    
+                if isinstance(f_data, dict):
+                    f_obj = Customer.objects.filter(id=f_data.get('id')).first()
+                    if f_obj:
+                        fiadores_list.append(f_obj)
+                        fiadores_con_garantias.append((f_obj, f_data.get('garantias') or []))
         elif isinstance(credito.fiador, dict):
             f_obj = Customer.objects.filter(id=credito.fiador.get('id')).first()
-
             if f_obj:
                 fiadores_list.append(f_obj)
+                fiadores_con_garantias.append((f_obj, credito.fiador.get('garantias') or []))
     
     garantias = list(garantias or [])
     deudor = campo(credito, 'customer_id')
@@ -320,27 +322,63 @@ def texto(credito, garantias):
     
     
 
+    from scripts.documentos.helpers import construir_texto_garantia_item
+
+    deudor_genero = 'F' if str(getattr(deudor, 'gender', '') or '').strip().upper().startswith('F') else 'M'
+
     for garantia in garantias:
+        if not isinstance(garantia, dict):
+            continue
         numero_garantia += 1
-        # Extraemos los valores del diccionario de forma segura
-        tipo = garantia.get('tipo', '[TIPO]')
-        valor = garantia.get('valor', 0)
+        tipo = str(garantia.get('tipo') or garantia.get('tipo_garantia') or '[TIPO]').strip().upper()
         descripcion = garantia.get('descripcion', '[DESCRIPCIÓN]')
+        especificaciones = garantia.get('especificaciones') if isinstance(garantia.get('especificaciones'), dict) else {}
 
         propietario = deudor
 
-        pagina_3.append(
+        if tipo in ('LABORAL', 'GARANTIA LABORAL', 'TRABAJO'):
+            texto_garantia = construir_texto_garantia_item(
+                tipo,
+                especificaciones,
+                '' if descripcion == '[DESCRIPCIÓN]' else str(descripcion or ''),
+                genero=deudor_genero,
+            )
+            pagina_3.append(
+                f'DE LA {ordinal(numero_garantia)} GARANTÍA: Yo, {nombre(propietario)}, garantizo la deuda, intereses, multa por morosidad y costas procesales con {texto_garantia}; '
+            )
+        else:
+            pagina_3.append(
+                f'DE LA {ordinal(numero_garantia)} GARANTÍA: Yo, {nombre(propietario)}, garantizo la deuda, intereses, multa por morosidad y costas procesales con garantía {tipo} sobre {descripcion}, con los siguientes datos registrales: ; '
+            )
 
-            f'DE LA {ordinal(numero_garantia)} GARANTÍA: Yo, {nombre(propietario)}, garantizo la deuda, intereses, multa por morosidad y costas procesales con garantía {tipo} sobre {descripcion}, con los siguientes datos registrales: ; '
-
-        ) 
-    for fiador in fiadores_list:
+    for fiador, f_garantias in fiadores_con_garantias:
         numero_garantia += 1
+        fiador_genero = 'F' if str(getattr(fiador, 'gender', '') or '').strip().upper().startswith('F') else 'M'
+        textos_f = []
+        if isinstance(f_garantias, list):
+            for fg in f_garantias:
+                if not isinstance(fg, dict):
+                    continue
+                tg_f = str(fg.get('tipo') or fg.get('tipo_garantia') or '').strip().upper()
+                if tg_f == 'FIADOR':
+                    continue
+                sp_f = fg.get('especificaciones') if isinstance(fg.get('especificaciones'), dict) else {}
+                desc_f = str(fg.get('descripcion') or '').strip()
+                txt_f = construir_texto_garantia_item(tg_f or 'MOBILIARIA', sp_f, desc_f, genero=fiador_genero)
+                if txt_f:
+                    textos_f.append(txt_f)
+
+        if textos_f:
+            garantia_fiador_txt = '; y con '.join(textos_f)
+        else:
+            empl_f = 'empleada' if fiador_genero == 'F' else 'empleado'
+            garantia_fiador_txt = f'el salario que devengo como {empl_f} de {fiador.info_laboral()}'
+
         pagina_3.append(
             f'DE LA {ordinal(numero_garantia)} GARANTÍA: Yo, {nombre(fiador)}, '
             f'me constituyo en FIADOR SOLIDARIO Y MANCOMUNADO de {nombre(deudor)}, '
             'garantizando la deuda, intereses, multa por morosidad y costas procesales '
-            f'con el salario que devengo como empleado de {fiador.info_laboral()}. '
+            f'con {garantia_fiador_txt}. '
             f'Yo, {nombre(fiador)}, renuncio al fuero de mi domicilio y me someto expresamente a los tribunales que la Entidad Acreedora elija, señalando desde ya como lugar para recibir citaciones, notificaciones y emplazamientos en la siguiente dirección:'
             f'{fiador.get_direccion().street}, '
             f'zona {fiador.get_direccion().number}, '
