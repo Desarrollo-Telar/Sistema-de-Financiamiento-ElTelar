@@ -850,8 +850,16 @@ def construir_texto_garantia_item(tipo_garantia: str, specs: dict | None = None,
         return " ".join(partes)
 
     if tipo == "LABORAL":
-        lugar = specs.get("lugar_trabajo") or specs.get("Lugar_de_Trabajo") or desc_extra or "la entidad donde laboro"
-        return f"el sueldo y salario que devengo como empleado de {lugar}, así como con la totalidad de mis bienes presentes y futuros"
+        lugar = (
+            specs.get("company_name")
+            or specs.get("lugar_trabajo")
+            or specs.get("Lugar_de_Trabajo")
+            or desc_extra
+            or "la entidad donde laboro"
+        )
+        puesto = str(specs.get("position") or specs.get("puesto") or "").strip()
+        puesto_txt = f" en el puesto de {puesto}" if puesto else ""
+        return f"el sueldo y salario que devengo como empleado de {lugar}{puesto_txt}, así como con la totalidad de mis bienes presentes y futuros"
 
     if desc_extra:
         return desc_extra

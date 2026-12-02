@@ -26,28 +26,38 @@
                 <a href="{% url 'descargar_acta_credito' plan.id %}" class="glass-btn-primary">
                     <i class="bi bi-file-earmark-text me-1"></i> Acta Notarial
                 </a>
-                {% if plan.tipo_documento == 'PAGARE' %}
-                <a href="{% url 'descargar_pagare_credito' plan.id  %}"  class="glass-btn-primary">
-                    <i class="bi bi-file-earmark-text me-1"></i>Pagaré
+                {% if plan.tiene_pagare %}
+                <a href="{% url 'descargar_pagare_credito' plan.id %}" class="glass-btn-primary">
+                    <i class="bi bi-file-earmark-text me-1"></i> Pagaré
                 </a>
-                {% elif plan.tipo_documento == 'ACTA' %}
+                {% endif %}
+                {% if plan.tiene_reconocimiento %}
+                    {% if fiadores %}
+                    <a href="{% url 'descargar_contrato_fiador_credito' plan.id %}" class="glass-btn-primary">
+                        <i class="bi bi-file-earmark-text me-1"></i> Reconocimiento de Deuda
+                    </a>
+                    {% else %}
+                    <a href="{% url 'descargar_contrato_directo_credito' plan.id %}" class="glass-btn-primary">
+                        <i class="bi bi-file-earmark-text me-1"></i> Reconocimiento de Deuda
+                    </a>
+                    {% endif %}
+                {% endif %}
+                {% if plan.tiene_acta %}
                 <a href="{% url 'descargar_acta_credito' plan.id %}" class="glass-btn-primary">
                     <i class="bi bi-file-earmark-text me-1"></i> Acta Notarial
                 </a>
-                {% elif plan.tipo_documento is not None %}
-                {% if fiadores %}
-                <a href="{% url 'descargar_contrato_fiador_credito' plan.id %}"  class="glass-btn-primary">
-                    <i class="bi bi-file-earmark-text me-1"></i> {{plan.tipo_documento}}
-                </a>
-                
-                {% else %}
-                <a href="{% url 'descargar_contrato_directo_credito' plan.id %}"  class="glass-btn-primary">
-                    <i class="bi bi-file-earmark-text me-1"></i> {{plan.tipo_documento}}
-                </a>
-
                 {% endif %}
-                
-                {% endif%}
+                {% if plan.tipo_documento and not plan.tiene_pagare and not plan.tiene_reconocimiento and not plan.tiene_acta %}
+                    {% if fiadores %}
+                    <a href="{% url 'descargar_contrato_fiador_credito' plan.id %}" class="glass-btn-primary">
+                        <i class="bi bi-file-earmark-text me-1"></i> {{ plan.tipo_documento }}
+                    </a>
+                    {% else %}
+                    <a href="{% url 'descargar_contrato_directo_credito' plan.id %}" class="glass-btn-primary">
+                        <i class="bi bi-file-earmark-text me-1"></i> {{ plan.tipo_documento }}
+                    </a>
+                    {% endif %}
+                {% endif %}
                 <a href="{% url 'descargar_resolucion_credito' plan.id %}" class="glass-btn-primary">
                     <i class="bi bi-file-earmark-check me-1"></i> Resolución
                 </a>
@@ -119,6 +129,16 @@ box-shadow: 0 6px 16px rgba(0, 0, 0, 0.06)">
                     </li>
                     {% endfor %}
                     {% endfor %}
+                    {% endif %}
+                    {% if plan.numero_de_cuenta %}
+                    <li>
+                        <span class="label">Cuenta de Desembolso:</span>
+                        <span class="value">
+                            {{ plan.numero_de_cuenta.numero_cuenta|default:"—" }}
+                            {% if plan.numero_de_cuenta.banco %} · {{ plan.numero_de_cuenta.banco }}{% endif %}
+                            {% if plan.numero_de_cuenta.tipo_cuenta %} ({{ plan.numero_de_cuenta.tipo_cuenta }}){% endif %}
+                        </span>
+                    </li>
                     {% endif %}
                 </ul>
 

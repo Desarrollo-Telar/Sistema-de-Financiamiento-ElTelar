@@ -37,10 +37,24 @@ class InvestmentPlanSerializer(serializers.ModelSerializer):
             'sub_destino',
             'clase_de_documento',
             'cargos_administrativos',
-            'tipo_solicitud'
+            'tipo_solicitud',
+            'numero_de_cuenta',
 
 
         ]
+
+    def to_internal_value(self, data):
+        # Permitir recibir tipo_documento tanto como lista ['PAGARE', 'ACTA'] o string 'PAGARE, ACTA'
+        if hasattr(data, 'copy'):
+            data = data.copy()
+        elif isinstance(data, dict):
+            data = dict(data)
+
+        if isinstance(data, dict) and isinstance(data.get('tipo_documento'), (list, tuple)):
+            tipos_limpios = [str(t).strip().upper() for t in data['tipo_documento'] if str(t).strip()]
+            data['tipo_documento'] = ', '.join(dict.fromkeys(tipos_limpios))
+
+        return super().to_internal_value(data)
 
     def validate(self, attrs):
         instance = getattr(self, 'instance', None)
@@ -62,10 +76,17 @@ class InvestmentPlanSerializer(serializers.ModelSerializer):
             getattr(instance, 'garantias', None) if instance else None,
         )
 
-        tipo_doc_norm = str(tipo_documento or '').strip().upper()
+        if isinstance(tipo_documento, (list, tuple)):
+            tipos_doc = [str(t).strip().upper() for t in tipo_documento if str(t).strip()]
+        else:
+            tipos_doc = [str(t).strip().upper() for t in str(tipo_documento or '').split(',') if str(t).strip()]
+
+        if 'tipo_documento' in attrs and tipos_doc:
+            attrs['tipo_documento'] = ', '.join(dict.fromkeys(tipos_doc))
+
         clase_norm = str(clase_de_documento or '').strip().upper()
 
-        if tipo_doc_norm == 'RECONOCIMIENTO DE DEUDA':
+        if 'RECONOCIMIENTO DE DEUDA' in tipos_doc:
             if not clase_norm:
                 raise serializers.ValidationError({
                     'clase_de_documento': 'Debe seleccionar la clase de documento para el Reconocimiento de Deuda.'

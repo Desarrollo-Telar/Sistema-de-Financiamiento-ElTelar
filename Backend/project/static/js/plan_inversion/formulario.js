@@ -6,7 +6,6 @@ import { urls_p } from '../API/urls_api.js';
 let guaranteeList = [];
 let fiadoresGarantiasMap = {};
 
-const tipoDocumento = document.getElementById("tipo_documento");
 const tipoPagare = document.getElementById("tipo_pagare");
 const claseDocumento = document.getElementById("clase_de_documento");
 const contenedorPagare = document.getElementById("contenedor_pagare");
@@ -17,6 +16,27 @@ const contenedorNotariosDoc = document.getElementById("contenedor_notarios_doc")
 const notarioDocSelect = $("#notario_documentacion");
 const formaPago = document.getElementById("forma_de_pago");
 const contenedorPlazoGarantia = document.getElementById("contenedor_plazo_garantia");
+
+function obtenerTiposDocumentoSeleccionados() {
+    const seleccionados = [];
+    $(".tipo-documento-check:checked").each(function () {
+        const val = ($(this).val() || "").trim().toUpperCase();
+        if (val && !seleccionados.includes(val)) {
+            seleccionados.push(val);
+        }
+    });
+    return seleccionados;
+}
+
+function obtenerWorkingInfoCliente() {
+    const el = document.getElementById("customer-working-info");
+    if (!el) return {};
+    try {
+        return JSON.parse(el.textContent || "{}") || {};
+    } catch (e) {
+        return {};
+    }
+}
 
 // ==========================================================================
 // TOAST NOTIFICATIONS HELPER
@@ -202,30 +222,40 @@ if (formaPago && contenedorPlazoGarantia) {
 }
 
 // ==========================================================================
-// DINAMISMO: DOCUMENTACIÓN LEGAL (PAGARÉ, RECONOCIMIENTO DE DEUDA, ACTA, FIADORES, NOTARIOS)
+// DINAMISMO: DOCUMENTACIÓN LEGAL MÚLTIPLE (PAGARÉ, RECONOCIMIENTO DE DEUDA, ACTA, FIADORES, NOTARIOS)
 // ==========================================================================
 function actualizarVisibilidadDocumento() {
-    if (!tipoDocumento) return;
-    const docSeleccionado = tipoDocumento.value;
+    const tiposSeleccionados = obtenerTiposDocumentoSeleccionados();
+    const tienePagare = tiposSeleccionados.includes("PAGARE");
+    const tieneReconocimiento = tiposSeleccionados.includes("RECONOCIMIENTO DE DEUDA");
+    const tieneActa = tiposSeleccionados.includes("ACTA");
 
-    if (contenedorPagare) contenedorPagare.style.display = "none";
-    if (contenedorClaseDocumento) contenedorClaseDocumento.style.display = "none";
+    // Sincronizar clase visual activa en tarjetas de selección múltiple
+    $(".tipo-documento-check").each(function () {
+        $(this).closest(".doc-type-option").toggleClass("active", $(this).is(":checked"));
+    });
+
     if (contenedorFiadores) contenedorFiadores.style.display = "block";
     if (contenedorCreditos) contenedorCreditos.style.display = "block";
-    if (contenedorNotariosDoc) contenedorNotariosDoc.style.display = "none";
 
-    if (docSeleccionado === "PAGARE") {
+    if (tienePagare) {
         if (contenedorPagare) $(contenedorPagare).fadeIn(200);
-        if (claseDocumento) claseDocumento.value = "";
         actualizarVisibilidadPagare();
-    } else if (docSeleccionado === "RECONOCIMIENTO DE DEUDA") {
+    } else {
+        if (contenedorPagare) contenedorPagare.style.display = "none";
+    }
+
+    if (tieneReconocimiento) {
         if (contenedorClaseDocumento) $(contenedorClaseDocumento).fadeIn(200);
-        if (contenedorNotariosDoc) $(contenedorNotariosDoc).fadeIn(200);
-    } else if (docSeleccionado === "ACTA") {
+    } else {
+        if (contenedorClaseDocumento) contenedorClaseDocumento.style.display = "none";
         if (claseDocumento) claseDocumento.value = "";
+    }
+
+    if (tieneReconocimiento || tieneActa) {
         if (contenedorNotariosDoc) $(contenedorNotariosDoc).fadeIn(200);
     } else {
-        if (claseDocumento) claseDocumento.value = "";
+        if (contenedorNotariosDoc) contenedorNotariosDoc.style.display = "none";
     }
 }
 
@@ -241,7 +271,7 @@ function actualizarVisibilidadPagare() {
     }
 }
 
-if (tipoDocumento) tipoDocumento.addEventListener("change", actualizarVisibilidadDocumento);
+$(document).on("change", ".tipo-documento-check", actualizarVisibilidadDocumento);
 if (tipoPagare) tipoPagare.addEventListener("change", actualizarVisibilidadPagare);
 
 // ==========================================================================
@@ -427,6 +457,7 @@ function agregarFilaFiador(idPreload = null, textPreload = null, garantiasPreloa
                                     <option value="CHEQUE / PAGARE">CHEQUE / PAGARE</option>
                                     <option value="VEHICULO">VEHICULO</option>
                                     <option value="MOBILIARIA">MOBILIARIA</option>
+                                    <option value="LABORAL">LABORAL</option>
                                 </select>
                             </div>
                             <div class="col-md-5">
@@ -787,7 +818,8 @@ export function renderDynamicGuaranteeFields() {
         return;
     }
 
-    container.innerHTML = generarHTMLCamposEspecificacion(tipo, 'json_');
+    const defaultValues = tipo === 'LABORAL' ? obtenerWorkingInfoCliente() : {};
+    container.innerHTML = generarHTMLCamposEspecificacion(tipo, 'json_', defaultValues);
 
     if (tipo === 'FIADOR') {
         $('#json_fiador_quick_select').select2({
@@ -1044,6 +1076,80 @@ function generarHTMLCamposEspecificacion(tipo, prefix = 'json_', values = {}) {
                 <input type="number" step="0.01" id="${prefix}mob_seguro" class="form-control glass-input" placeholder="0.00" value="${values.MontoSeguro || ''}">
             </div>
         `;
+    } else if (tipo === 'LABORAL') {
+        const fuentesIngreso = ['Relación de Dependencia', 'Negocio Propio', 'Otra'];
+        const estadosLaborales = [
+            'Empleado a Tiempo Completo',
+            'Empleado a Tiempo Parcial',
+            'Autónomo',
+            'Desempleado',
+            'Trabajador Temporal',
+            'Contratista',
+            'Freelancer',
+            'Estudiante',
+            'Jubilado',
+            'Hogar',
+            'Practicante o Pasante',
+            'Trabajador a Domicilio',
+            'Voluntario'
+        ];
+        const selFuente = values.source_of_income || '';
+        const selEstado = values.employment_status || '';
+        const opcionesFuente = fuentesIngreso.map(op =>
+            `<option value="${op}" ${selFuente === op ? 'selected' : ''}>${op}</option>`
+        ).join('');
+        const opcionesEstado = estadosLaborales.map(op =>
+            `<option value="${op}" ${selEstado === op ? 'selected' : ''}>${op}</option>`
+        ).join('');
+
+        return `
+            <div class="col-md-4">
+                <label class="form-label-custom">Nombre de la Empresa</label>
+                <input type="text" id="${prefix}lab_company_name" class="form-control glass-input" placeholder="Empresa o institución donde labora" value="${values.company_name || values.lugar_trabajo || ''}">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label-custom">Puesto</label>
+                <input type="text" id="${prefix}lab_position" class="form-control glass-input" placeholder="Cargo o puesto desempeñado" value="${values.position || ''}">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label-custom">Salario (Q)</label>
+                <input type="number" step="0.01" id="${prefix}lab_salary" class="form-control glass-input" placeholder="0.00" value="${values.salary ?? ''}">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label-custom">Fuente de Ingreso</label>
+                <select id="${prefix}lab_source_of_income" class="form-control glass-select">
+                    <option value="">-- Seleccionar --</option>
+                    ${opcionesFuente}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label-custom">Estado Laboral</label>
+                <select id="${prefix}lab_employment_status" class="form-control glass-select">
+                    <option value="">-- Seleccionar --</option>
+                    ${opcionesEstado}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label-custom">Fecha de Inicio</label>
+                <input type="date" id="${prefix}lab_start_date" class="form-control glass-input" value="${values.start_date || ''}">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label-custom">Horario de Trabajo</label>
+                <input type="text" id="${prefix}lab_working_hours" class="form-control glass-input" placeholder="Ej. Lunes a Viernes 8:00 - 17:00" value="${values.working_hours || ''}">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label-custom">Número de Teléfono</label>
+                <input type="text" id="${prefix}lab_phone_number" class="form-control glass-input" placeholder="Teléfono laboral" value="${values.phone_number || ''}">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label-custom">Detalle de Ingreso</label>
+                <input type="text" id="${prefix}lab_income_detail" class="form-control glass-input" placeholder="Bonificaciones, comisiones, etc." value="${values.income_detail || ''}">
+            </div>
+            <div class="col-12">
+                <label class="form-label-custom">Descripción Laboral</label>
+                <input type="text" id="${prefix}lab_description" class="form-control glass-input" placeholder="Observaciones adicionales del vínculo laboral..." value="${values.description || ''}">
+            </div>
+        `;
     }
     return '';
 }
@@ -1119,6 +1225,19 @@ function extraerEspecificacionesGenerico(tipo, prefix = 'json_') {
             DocumentoAcredita: document.getElementById(`${prefix}mob_doc`)?.value || "",
             NoPoliza: document.getElementById(`${prefix}mob_poliza`)?.value || "",
             MontoSeguro: parseFloat(document.getElementById(`${prefix}mob_seguro`)?.value) || null
+        };
+    } else if (tipo === 'LABORAL') {
+        especificaciones = {
+            company_name: document.getElementById(`${prefix}lab_company_name`)?.value || "",
+            position: document.getElementById(`${prefix}lab_position`)?.value || "",
+            salary: parseFloat(document.getElementById(`${prefix}lab_salary`)?.value) || null,
+            source_of_income: document.getElementById(`${prefix}lab_source_of_income`)?.value || "",
+            employment_status: document.getElementById(`${prefix}lab_employment_status`)?.value || "",
+            start_date: document.getElementById(`${prefix}lab_start_date`)?.value || "",
+            working_hours: document.getElementById(`${prefix}lab_working_hours`)?.value || "",
+            phone_number: document.getElementById(`${prefix}lab_phone_number`)?.value || "",
+            income_detail: document.getElementById(`${prefix}lab_income_detail`)?.value || "",
+            description: document.getElementById(`${prefix}lab_description`)?.value || ""
         };
     }
 
@@ -1608,8 +1727,22 @@ function validarFormulario() {
         return false;
     }
 
-    if (!$("#tipo_documento").val()) {
-        Swal.fire('Campo requerido', 'Debe seleccionar el tipo de documento legal.', 'warning');
+    const tiposDocSeleccionados = obtenerTiposDocumentoSeleccionados();
+    if (tiposDocSeleccionados.length === 0) {
+        Swal.fire('Campo requerido', 'Debe seleccionar al menos un tipo de documento legal.', 'warning');
+        return false;
+    }
+
+    // Validación parcial de cuenta bancaria de desembolso (si llena algún campo, completar número, banco y tipo)
+    const cuentaNumVal = ($("#cuenta_desembolso_numero").val() || "").trim();
+    const cuentaBancoVal = ($("#cuenta_desembolso_banco").val() || "").trim();
+    const cuentaTipoVal = ($("#cuenta_desembolso_tipo").val() || "").trim();
+    if ((cuentaNumVal || cuentaBancoVal || cuentaTipoVal) && (!cuentaNumVal || !cuentaBancoVal || !cuentaTipoVal)) {
+        Swal.fire(
+            'Datos Bancarios Incompletos',
+            'Si ingresa datos de cuenta para desembolso, complete el número de cuenta, el nombre del banco y el tipo de cuenta.',
+            'warning'
+        );
         return false;
     }
 
@@ -1620,17 +1753,18 @@ function validarFormulario() {
         return false;
     }
 
-    const tipoDocVal = $("#tipo_documento").val();
+    const tienePagare = tiposDocSeleccionados.includes("PAGARE");
+    const tieneReconocimiento = tiposDocSeleccionados.includes("RECONOCIMIENTO DE DEUDA");
     const claseDocVal = ($("#clase_de_documento").val() || "").trim().toUpperCase();
 
-    if (tipoDocVal === "RECONOCIMIENTO DE DEUDA") {
+    if (tieneReconocimiento) {
         if (!claseDocVal) {
             Swal.fire('Campo requerido', 'Debe seleccionar la clase de documento (Individual, Fiduciario o Mobiliario) para el Reconocimiento de Deuda.', 'warning');
             return false;
         }
     }
 
-    if (tipoDocVal === "PAGARE") {
+    if (tienePagare) {
         const tipoPag = $("#tipo_pagare").val();
         if (!tipoPag) {
             Swal.fire('Campo requerido', 'Debe seleccionar la modalidad de pagaré.', 'warning');
@@ -1686,7 +1820,7 @@ function validarFormulario() {
     const todasLasGarantias = [...guaranteeList, ...garantiasFiadores];
 
     // Reglas específicas según Clase de Documento en Reconocimiento de Deuda
-    if (tipoDocVal === "RECONOCIMIENTO DE DEUDA") {
+    if (tieneReconocimiento) {
         if (claseDocVal === "FIDUCIARIO" || claseDocVal === "FIDUCIARIA") {
             let cantidadFiadores = 0;
             $(".fila-fiador .fiador_select").each(function () {
@@ -1806,11 +1940,15 @@ $("#frmInvestmentPlan").on("submit", async function (e) {
 
     const planId = $("#investment_plan_id").val() || null;
     const montoInicial = $("#total_value_of_the_product_or_service").val() ? parseFloat($("#total_value_of_the_product_or_service").val()) : 0.00;
-    const tipoDocumentoVal = $("#tipo_documento").val() || null;
+    const tiposDocSeleccionados = obtenerTiposDocumentoSeleccionados();
+    const tipoDocumentoVal = tiposDocSeleccionados.join(", ") || null;
+    const tienePagare = tiposDocSeleccionados.includes("PAGARE");
+    const tieneReconocimiento = tiposDocSeleccionados.includes("RECONOCIMIENTO DE DEUDA");
+    const tieneActa = tiposDocSeleccionados.includes("ACTA");
 
     // Recolectar Notarios
     const listaNotariosPayload = [];
-    if (tipoDocumentoVal && tipoDocumentoVal !== "PAGARE" && $("#notario_documentacion").val()) {
+    if ((tieneReconocimiento || tieneActa) && $("#notario_documentacion").val()) {
         listaNotariosPayload.push({
             id: parseInt($("#notario_documentacion").val()),
             nombre: $("#notario_documentacion").find('option:selected').text(),
@@ -1879,11 +2017,24 @@ $("#frmInvestmentPlan").on("submit", async function (e) {
         }
     ];
 
+    // Cuenta Bancaria para Desembolso
+    const cuentaNumPayload = ($("#cuenta_desembolso_numero").val() || "").trim();
+    const cuentaBancoPayload = ($("#cuenta_desembolso_banco").val() || "").trim();
+    const cuentaTipoPayload = ($("#cuenta_desembolso_tipo").val() || "").trim();
+    const numeroDeCuentaPayload = (cuentaNumPayload || cuentaBancoPayload || cuentaTipoPayload)
+        ? {
+            numero_cuenta: cuentaNumPayload,
+            banco: cuentaBancoPayload,
+            tipo_cuenta: cuentaTipoPayload
+        }
+        : null;
+
     const payload = {
         customer_id: parseInt($("#customer_id").val()),
         sucursal: parseInt($("#sucursal").val()),
         tipo_solicitud: $("#tipo_solicitud").val() || null,
         cargos_administrativos: cargosAdministrativosPayload,
+        numero_de_cuenta: numeroDeCuentaPayload,
         type_of_product_or_service: $("#type_of_product_or_service").val(),
         total_value_of_the_product_or_service: montoInicial,
         initial_amount: montoInicial,
@@ -1897,8 +2048,8 @@ $("#frmInvestmentPlan").on("submit", async function (e) {
         type_of_transfers_or_transfer_of_funds: "Local",
         tasa_interes: $("#tasa_interes").val() ? parseFloat($("#tasa_interes").val()) : null,
         tipo_documento: tipoDocumentoVal,
-        clase_de_documento: tipoDocumentoVal === "RECONOCIMIENTO DE DEUDA" ? ($("#clase_de_documento").val() || null) : null,
-        tipo_pagare: tipoDocumentoVal === "PAGARE" ? ($("#tipo_pagare").val() || null) : null,
+        clase_de_documento: tieneReconocimiento ? ($("#clase_de_documento").val() || null) : null,
+        tipo_pagare: tienePagare ? ($("#tipo_pagare").val() || null) : null,
         investment_plan_description: $("#investment_plan_description").val() || "",
         riesgo_comercial: $("#riesgo_comercial").val() || "",
         diganostico_oportunidad: $("#diganostico_oportunidad").val() || "",
@@ -2000,6 +2151,28 @@ $(document).ready(function () {
                 actualizarTotalCargosAdministrativos();
             }
 
+            // Cargar Tipos de Documento Múltiples
+            const tiposPreload = Array.isArray(planData.tipos_documento)
+                ? planData.tipos_documento
+                : String(planData.tipo_documento || "")
+                    .split(",")
+                    .map(t => t.trim().toUpperCase())
+                    .filter(Boolean);
+            if (tiposPreload.length > 0) {
+                $(".tipo-documento-check").each(function () {
+                    const v = ($(this).val() || "").trim().toUpperCase();
+                    $(this).prop("checked", tiposPreload.includes(v));
+                });
+            }
+
+            // Cargar Cuenta Bancaria para Desembolso
+            const ctaData = planData.numero_de_cuenta;
+            if (ctaData && typeof ctaData === "object" && !Array.isArray(ctaData)) {
+                $("#cuenta_desembolso_numero").val(ctaData.numero_cuenta || "");
+                $("#cuenta_desembolso_banco").val(ctaData.banco || "");
+                $("#cuenta_desembolso_tipo").val((ctaData.tipo_cuenta || "").toUpperCase());
+            }
+
             // Cargar Fiadores (con sus garantías si existen)
             if (Array.isArray(planData.fiadores)) {
                 planData.fiadores.forEach(f => {
@@ -2047,7 +2220,7 @@ $(document).ready(function () {
 
             // Sincronizar selectores
             setTimeout(() => {
-                $('#tipo_documento').trigger('change');
+                actualizarVisibilidadDocumento();
                 if (planData.clase_de_documento) {
                     $('#clase_de_documento').val(planData.clase_de_documento.toUpperCase());
                 }

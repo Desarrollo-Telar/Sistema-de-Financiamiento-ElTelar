@@ -275,22 +275,40 @@
             </div>
 
             <div class="row g-3">
-                <div class="col-md-6">
-                    <label class="form-label-custom" for="tipo_documento">
+                <div class="col-12">
+                    <label class="form-label-custom">
                         Tipo de Documento Legal <span class="req">*</span>
+                        <small class="text-muted text-lowercase fw-normal ms-1">(puede seleccionar uno o varios)</small>
                     </label>
-                    <select class="form-control glass-select" id="tipo_documento" name="tipo_documento">
-                        <option value="">-- Seleccione Tipo de Instrumento --</option>
-                        <option value="PAGARE" {% if plan.tipo_documento == "PAGARE" %}selected{% endif %}>
-                            PAGARÉ
-                        </option>
-                        <option value="RECONOCIMIENTO DE DEUDA" {% if plan.tipo_documento == "RECONOCIMIENTO DE DEUDA" %}selected{% endif %}>
-                            RECONOCIMIENTO DE DEUDA
-                        </option>
-                        <option value="ACTA" {% if plan.tipo_documento == "ACTA" %}selected{% endif %}>
-                            ACTA
-                        </option>
-                    </select>
+                    <div class="row g-2" id="tipo_documento_group">
+                        <div class="col-md-4">
+                            <label class="doc-type-option" for="tipo_doc_pagare">
+                                <input class="form-check-input tipo-documento-check" type="checkbox" id="tipo_doc_pagare" name="tipo_documento" value="PAGARE" {% if plan and plan.tiene_pagare %}checked{% endif %}>
+                                <span class="doc-type-content">
+                                    <i class="bi bi-file-earmark-text-fill text-danger"></i>
+                                    <span>PAGARÉ</span>
+                                </span>
+                            </label>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="doc-type-option" for="tipo_doc_reconocimiento">
+                                <input class="form-check-input tipo-documento-check" type="checkbox" id="tipo_doc_reconocimiento" name="tipo_documento" value="RECONOCIMIENTO DE DEUDA" {% if plan and plan.tiene_reconocimiento %}checked{% endif %}>
+                                <span class="doc-type-content">
+                                    <i class="bi bi-file-earmark-ruled-fill text-danger"></i>
+                                    <span>RECONOCIMIENTO DE DEUDA</span>
+                                </span>
+                            </label>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="doc-type-option" for="tipo_doc_acta">
+                                <input class="form-check-input tipo-documento-check" type="checkbox" id="tipo_doc_acta" name="tipo_documento" value="ACTA" {% if plan and plan.tiene_acta %}checked{% endif %}>
+                                <span class="doc-type-content">
+                                    <i class="bi bi-file-earmark-check-fill text-danger"></i>
+                                    <span>ACTA</span>
+                                </span>
+                            </label>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- CONTENEDOR PAGARÉ -->
@@ -446,6 +464,7 @@
                             <option value="CHEQUE / PAGARE">CHEQUE / PAGARE</option>
                             <option value="VEHICULO">VEHICULO</option>
                             <option value="MOBILIARIA">MOBILIARIA</option>
+                            <option value="LABORAL">LABORAL</option>
                         </select>
                     </div>
 
@@ -559,6 +578,62 @@
         </div>
 
         <!-- ========================================== -->
+        <!-- PANEL: CUENTA BANCARIA PARA DESEMBOLSO     -->
+        <!-- ========================================== -->
+        <div class="glass-panel" id="panel_cuenta_desembolso">
+            <div class="section-header">
+                <h2 class="section-title">
+                    <span class="section-icon-badge"><i class="bi bi-bank2"></i></span>
+                    Cuenta Bancaria para Desembolso
+                </h2>
+            </div>
+
+            <div class="row g-3">
+                <!-- Número de Cuenta -->
+                <div class="col-md-4">
+                    <label class="form-label-custom" for="cuenta_desembolso_numero">
+                        Número de Cuenta
+                    </label>
+                    <input type="text" class="form-control glass-input" id="cuenta_desembolso_numero" name="cuenta_desembolso_numero" placeholder="Ej. 3696008759">
+                </div>
+
+                <!-- Nombre del Banco -->
+                <div class="col-md-4">
+                    <label class="form-label-custom" for="cuenta_desembolso_banco">
+                        Nombre del Banco
+                    </label>
+                    <input type="text" class="form-control glass-input" id="cuenta_desembolso_banco" name="cuenta_desembolso_banco" list="bancos_guatemala_list" placeholder="Ej. Banrural, Banco Industrial...">
+                    <datalist id="bancos_guatemala_list">
+                        <option value="Banrural">
+                        <option value="Banco Industrial">
+                        <option value="Banco Agromercantil (BAM)">
+                        <option value="Banco G&T Continental">
+                        <option value="Bantrab">
+                        <option value="BAC Credomatic">
+                        <option value="Banco Promerica">
+                        <option value="Banco Ficohsa">
+                        <option value="Crédito Hipotecario Nacional (CHN)">
+                        <option value="Banco Inmobiliario">
+                        <option value="Interbanco">
+                        <option value="Vivibanco">
+                    </datalist>
+                </div>
+
+                <!-- Tipo de Cuenta -->
+                <div class="col-md-4">
+                    <label class="form-label-custom" for="cuenta_desembolso_tipo">
+                        Tipo de Cuenta
+                    </label>
+                    <select class="form-control glass-select" id="cuenta_desembolso_tipo" name="cuenta_desembolso_tipo">
+                        <option value="">-- Seleccionar --</option>
+                        <option value="MONETARIA">Monetaria</option>
+                        <option value="AHORRO">Ahorro</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========================================== -->
         <!-- PANEL 5: ANÁLISIS DE RIESGO Y CONDICIONES  -->
         <!-- ========================================== -->
         <div class="glass-panel">
@@ -655,6 +730,7 @@
                                     <option value="CHEQUE / PAGARE">CHEQUE / PAGARE</option>
                                     <option value="VEHICULO">VEHICULO</option>
                                     <option value="MOBILIARIA">MOBILIARIA</option>
+                                    <option value="LABORAL">LABORAL</option>
                                 </select>
                             </div>
                             <div class="col-md-5">
@@ -710,6 +786,11 @@
 
 {% block js %}
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+
+<!-- Información laboral del cliente para autocompletar garantía LABORAL -->
+<script id="customer-working-info" type="application/json">
+{{ working_info_json|default:"{}"|safe }}
+</script>
 
 <!-- Pre-carga de datos seguros para modo Edición -->
 {% if plan %}

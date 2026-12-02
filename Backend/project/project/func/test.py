@@ -1,6 +1,7 @@
 import os
 import django
 from django.utils import timezone
+import uuid
 
 # Configura Django
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "project.settings")  # <-- Ajusta si tu settings está en otro path
@@ -15,21 +16,6 @@ if __name__ == "__main__":
     print("Pruebas")
 
 
-    clientes = Customer.objects.all()
-    print(clientes.count())
-
-    codigos_clientes = [
-        '2026-200',
-        '2026-202',
-        '2026-201'
-    ]
-
-
-    for cliente in clientes:
-
-        if cliente.customer_code in codigos_clientes:
-            filename = f'codigoQr_{cliente.customer_code}.png'
-            dato = f'https://www.ii-eltelarsa.com/pdf/{cliente.id}'
-
-            generate_qr_servidor(dato, filename)
+    account_statements = AccountStatement.objects.create(description='Ajuste contable mediante nota de crédito para anular la aplicación errónea del pago con referencia 744867586 (fecha 30/11/2026, monto Q 1,175.00), derivado de un error de digitación, y proceder con su acreditación a la cuenta correcta.', credit_id = 899, 
+                                                         numero_referencia = str(uuid.uuid4())                                                )
     

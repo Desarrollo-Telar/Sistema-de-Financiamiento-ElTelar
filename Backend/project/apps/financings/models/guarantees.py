@@ -35,7 +35,8 @@ class DetailsGuarantees(models.Model):
         ('FIADOR', 'FIADOR'),
         ('CHEQUE / PAGARE', 'CHEQUE / PAGARE'),
         ('VEHICULO', 'VEHICULO'),
-        ('MOBILIARIA', 'MOBILIARIA')
+        ('MOBILIARIA', 'MOBILIARIA'),
+        ('LABORAL'  , 'LABORAL'),
     ]
     garantia_id = models.ForeignKey(Guarantees, on_delete=models.CASCADE, verbose_name='Garantia')
     tipo_garantia = models.CharField("Tipo de Garantia", choices=tipoGarantia, max_length=75)

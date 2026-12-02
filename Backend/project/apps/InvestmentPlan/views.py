@@ -38,6 +38,25 @@ from apps.financings.clases.credit import Credit
 # Tiempo
 from datetime import datetime,timedelta, date
 
+def _serializar_working_info_cliente(customer_obj):
+    """Serializa la primera WorkingInformation del cliente para autocompletar garantías laborales."""
+    wi = WorkingInformation.objects.filter(customer_id=customer_obj).first()
+    if not wi:
+        return {}
+    return {
+        'position': wi.position or '',
+        'company_name': wi.company_name or '',
+        'start_date': wi.start_date.strftime('%Y-%m-%d') if wi.start_date else '',
+        'description': wi.description or '',
+        'salary': float(wi.salary) if wi.salary is not None else '',
+        'working_hours': wi.working_hours or '',
+        'phone_number': wi.phone_number or '',
+        'source_of_income': wi.source_of_income or '',
+        'income_detail': wi.income_detail or '',
+        'employment_status': wi.employment_status or '',
+    }
+
+
 @login_required
 @usuario_activo
 def create_plan_financiamiento(request, customer_code):
@@ -64,6 +83,7 @@ def create_plan_financiamiento(request, customer_code):
         'es_asesor':es_asesor,
         'permisos':recorrer_los_permisos_usuario(request),
         'disponibilidad_efectiva': formatear_numero(customer_id.disponibilidad_efectiva()),
+        'working_info_json': json.dumps(_serializar_working_info_cliente(customer_id), default=str),
 
     }
     return render(request, template_name, context)
@@ -283,7 +303,9 @@ def update_plan_financiamiento(request, id, customer_code):
         'estado_aprobacion': get_plan.estado_aprobacion or 'PENDIENTE',
         'tipo_solicitud': get_plan.tipo_solicitud or '',
         'cargos_administrativos': get_plan.cargos_administrativos or [],
+        'numero_de_cuenta': get_plan.numero_de_cuenta or {},
         'tipo_documento': get_plan.tipo_documento or '',
+        'tipos_documento': get_plan.get_tipos_documento(),
         'clase_de_documento': get_plan.clase_de_documento or '',
         'tipo_pagare': get_plan.tipo_pagare or '',
         'fiadores': fiadores_preload,
@@ -295,6 +317,7 @@ def update_plan_financiamiento(request, id, customer_code):
     context = {
         'plan': get_plan,  # <-- AGREGADO: Enviamos el objeto con los datos existentes
         'preload_data_json': json.dumps(preload_data, default=str),
+        'working_info_json': json.dumps(_serializar_working_info_cliente(customer_id), default=str),
         'customer_id': customer_id,
         'cliente': customer_id, # Asegura compatibilidad si usabas cliente.id en el hidden input
         'sucursal': sucursal,

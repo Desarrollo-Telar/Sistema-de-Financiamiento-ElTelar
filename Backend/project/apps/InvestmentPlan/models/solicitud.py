@@ -76,6 +76,10 @@ class InvestmentPlan(models.Model):
     cargos_administrativos = models.JSONField("Cargos Administrativos", blank=True, null=True)
     tipo_solicitud = models.CharField("Tipo de Solicitud", blank=True, null=True)
 
+    numero_de_cuenta = models.JSONField("Número de Cuenta", blank=True, null=True)
+    comite_resolucion = models.CharField("Comité de Resolución", max_length=75, blank=True, null=True)
+
+
 
     
     def fecha_primer_pago(self):
@@ -148,6 +152,27 @@ class InvestmentPlan(models.Model):
         if exped and notarios and self.estado_aprobacion == 'ACEPTADO':
             return True
         return False
+
+    def get_tipos_documento(self):
+        """Retorna la lista normalizada de tipos de documento seleccionados."""
+        raw = self.tipo_documento or ''
+        if isinstance(raw, (list, tuple)):
+            partes = raw
+        else:
+            partes = str(raw).split(',')
+        return [str(p).strip().upper() for p in partes if str(p).strip()]
+
+    @property
+    def tiene_pagare(self):
+        return 'PAGARE' in self.get_tipos_documento()
+
+    @property
+    def tiene_reconocimiento(self):
+        return 'RECONOCIMIENTO DE DEUDA' in self.get_tipos_documento()
+
+    @property
+    def tiene_acta(self):
+        return 'ACTA' in self.get_tipos_documento()
         
     
     
