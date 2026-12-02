@@ -1149,6 +1149,57 @@ function generarHTMLCamposEspecificacion(tipo, prefix = 'json_', values = {}) {
                 <label class="form-label-custom">Descripción Laboral</label>
                 <input type="text" id="${prefix}lab_description" class="form-control glass-input" placeholder="Observaciones adicionales del vínculo laboral..." value="${values.description || ''}">
             </div>
+
+            <div class="col-12 mt-2">
+                <div class="border-top pt-2 fw-bold small text-danger d-flex align-items-center gap-1">
+                    <i class="bi bi-geo-alt-fill"></i> Dirección de Trabajo
+                </div>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label-custom">Dirección Completa</label>
+                <input type="text" id="${prefix}lab_street" class="form-control glass-input" placeholder="Calle, avenida, número de local o edificio..." value="${values.street || ''}">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label-custom">Zona</label>
+                <input type="text" id="${prefix}lab_number" class="form-control glass-input" placeholder="Ej. 1" value="${values.number || ''}">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label-custom">Tipo de Dirección</label>
+                <select id="${prefix}lab_type_address" class="form-control glass-select">
+                    <option value="Dirección de Trabajo" ${(values.type_address || 'Dirección de Trabajo') === 'Dirección de Trabajo' ? 'selected' : ''}>Dirección de Trabajo</option>
+                    <option value="Dirección de Casa" ${values.type_address === 'Dirección de Casa' ? 'selected' : ''}>Dirección de Casa</option>
+                    <option value="Dirección Personal" ${values.type_address === 'Dirección Personal' ? 'selected' : ''}>Dirección Personal</option>
+                    <option value="Dirección de Sucursal" ${values.type_address === 'Dirección de Sucursal' ? 'selected' : ''}>Dirección de Sucursal</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label-custom">Departamento</label>
+                <input type="text" id="${prefix}lab_city" class="form-control glass-input" placeholder="Ej. Alta Verapaz" value="${values.city || ''}">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label-custom">Municipio</label>
+                <input type="text" id="${prefix}lab_state" class="form-control glass-input" placeholder="Ej. Cobán" value="${values.state || ''}">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label-custom">País</label>
+                <input type="text" id="${prefix}lab_country" class="form-control glass-input" placeholder="GUATEMALA" value="${values.country || 'GUATEMALA'}">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label-custom">Código Postal</label>
+                <input type="text" id="${prefix}lab_codigo_postal" class="form-control glass-input" placeholder="Ej. 16001" value="${values.codigo_postal || ''}">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label-custom">Latitud</label>
+                <input type="text" id="${prefix}lab_latitud" class="form-control glass-input" placeholder="Ej. 15.4708" value="${values.latitud || ''}">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label-custom">Longitud</label>
+                <input type="text" id="${prefix}lab_longitud" class="form-control glass-input" placeholder="Ej. -90.3708" value="${values.longitud || ''}">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label-custom">Dirección URL (Mapa)</label>
+                <input type="text" id="${prefix}lab_direccion_url" class="form-control glass-input" placeholder="https://maps.google.com/..." value="${values.direccion_url || ''}">
+            </div>
         `;
     }
     return '';
@@ -1237,7 +1288,17 @@ function extraerEspecificacionesGenerico(tipo, prefix = 'json_') {
             working_hours: document.getElementById(`${prefix}lab_working_hours`)?.value || "",
             phone_number: document.getElementById(`${prefix}lab_phone_number`)?.value || "",
             income_detail: document.getElementById(`${prefix}lab_income_detail`)?.value || "",
-            description: document.getElementById(`${prefix}lab_description`)?.value || ""
+            description: document.getElementById(`${prefix}lab_description`)?.value || "",
+            street: document.getElementById(`${prefix}lab_street`)?.value || "",
+            number: document.getElementById(`${prefix}lab_number`)?.value || "",
+            city: document.getElementById(`${prefix}lab_city`)?.value || "",
+            state: document.getElementById(`${prefix}lab_state`)?.value || "",
+            country: document.getElementById(`${prefix}lab_country`)?.value || "GUATEMALA",
+            type_address: document.getElementById(`${prefix}lab_type_address`)?.value || "Dirección de Trabajo",
+            codigo_postal: document.getElementById(`${prefix}lab_codigo_postal`)?.value || "",
+            latitud: document.getElementById(`${prefix}lab_latitud`)?.value || "",
+            longitud: document.getElementById(`${prefix}lab_longitud`)?.value || "",
+            direccion_url: document.getElementById(`${prefix}lab_direccion_url`)?.value || ""
         };
     }
 

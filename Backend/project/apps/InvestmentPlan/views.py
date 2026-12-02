@@ -11,6 +11,7 @@ from apps.customers.models import Customer, CreditCounselor
 from .models import InvestmentPlan, ExpedientePlanNotario
 from apps.users.models import User
 from apps.FinancialInformation.models import Reference, WorkingInformation, OtherSourcesOfIncome
+from apps.addresses.models import Address
 from apps.subsidiaries.models import Subsidiary
 from apps.documents.models import DocumentExpediente, DocumentCustomer
 from apps.pictures.models import ImagenCustomer
@@ -39,22 +40,39 @@ from apps.financings.clases.credit import Credit
 from datetime import datetime,timedelta, date
 
 def _serializar_working_info_cliente(customer_obj):
-    """Serializa la primera WorkingInformation del cliente para autocompletar garantías laborales."""
+    """Serializa WorkingInformation y Dirección de Trabajo (Address) del cliente para autocompletar garantía LABORAL."""
+    data = {}
     wi = WorkingInformation.objects.filter(customer_id=customer_obj).first()
-    if not wi:
-        return {}
-    return {
-        'position': wi.position or '',
-        'company_name': wi.company_name or '',
-        'start_date': wi.start_date.strftime('%Y-%m-%d') if wi.start_date else '',
-        'description': wi.description or '',
-        'salary': float(wi.salary) if wi.salary is not None else '',
-        'working_hours': wi.working_hours or '',
-        'phone_number': wi.phone_number or '',
-        'source_of_income': wi.source_of_income or '',
-        'income_detail': wi.income_detail or '',
-        'employment_status': wi.employment_status or '',
-    }
+    if wi:
+        data.update({
+            'position': wi.position or '',
+            'company_name': wi.company_name or '',
+            'start_date': wi.start_date.strftime('%Y-%m-%d') if wi.start_date else '',
+            'description': wi.description or '',
+            'salary': float(wi.salary) if wi.salary is not None else '',
+            'working_hours': wi.working_hours or '',
+            'phone_number': wi.phone_number or '',
+            'source_of_income': wi.source_of_income or '',
+            'income_detail': wi.income_detail or '',
+            'employment_status': wi.employment_status or '',
+        })
+
+    addr = Address.objects.filter(customer_id=customer_obj, type_address='Dirección de Trabajo').first()
+    if addr:
+        data.update({
+            'street': addr.street or '',
+            'number': addr.number or '',
+            'city': addr.city or '',
+            'state': addr.state or '',
+            'country': addr.country or 'GUATEMALA',
+            'type_address': addr.type_address or 'Dirección de Trabajo',
+            'codigo_postal': addr.codigo_postal or '',
+            'latitud': addr.latitud or '',
+            'longitud': addr.longitud or '',
+            'direccion_url': addr.direccion_url or '',
+        })
+
+    return data
 
 
 @login_required
