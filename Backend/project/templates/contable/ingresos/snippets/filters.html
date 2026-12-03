@@ -1,21 +1,23 @@
 {% load static %}
 <div class="dropdown">
-    <button style="border: none; background-color: white;" type="button" data-bs-toggle="dropdown"
-        aria-expanded="false">
-        <svg xmlns="http://www.w3.org/2000/svg" width="25" height="25" fill="currentColor" class="bi bi-filter"
-            viewBox="0 0 16 16">
-            <path
-                d="M6 10.5a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 0 1h-3a.5.5 0 0 1-.5-.5m-2-3a.5.5 0 0 1 .5-.5h7a.5.5 0 0 1 0 1h-7a.5.5 0 0 1-.5-.5m-2-3a.5.5 0 0 1 .5-.5h11a.5.5 0 0 1 0 1h-11a.5.5 0 0 1-.5-.5" />
-        </svg>
+    <button class="btn-glass-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+        <i class="bi bi-funnel-fill text-success"></i> Filtrar
     </button>
-
-
-    <ul class="dropdown-menu ">
-        <li><a class="dropdown-item fw-bold" href="{% url 'contable:ingresos' %}">Todos </a></li>
-        <li><a class="dropdown-item fw-normal" href="{% url 'contable:pendiente_ingresos_vincular' %}">Pendientes de Vincular </a></li>
-        <li><a class="dropdown-item fw-normal" href="{% url 'contable:ingresos_vinculados' %}">Vinculados </a>
+    <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-3 p-1">
+        <li>
+            <a class="dropdown-item rounded-2 fw-semibold" href="{% url 'contable:ingresos' %}">
+                <i class="bi bi-list-ul me-2 text-secondary"></i>Todos
+            </a>
         </li>
-        
+        <li>
+            <a class="dropdown-item rounded-2" href="{% url 'contable:pendiente_ingresos_vincular' %}">
+                <i class="bi bi-clock-history me-2 text-warning"></i>Pendientes de Vincular
+            </a>
+        </li>
+        <li>
+            <a class="dropdown-item rounded-2" href="{% url 'contable:ingresos_vinculados' %}">
+                <i class="bi bi-check-circle-fill me-2 text-success"></i>Vinculados
+            </a>
+        </li>
     </ul>
-
 </div>

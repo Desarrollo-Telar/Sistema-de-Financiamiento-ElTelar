@@ -2,72 +2,76 @@
 {% load static %}
 
 {% block css %}
-<link rel="stylesheet" href="{% static 'css/list.css' %}">
-{% endblock%}
+<link rel="stylesheet" href="{% static 'css/contable/contable_glass.css' %}">
+{% endblock %}
 
 {% block content %}
-<div class="container my-4 p-4 bg-white rounded shadow-sm">
-    <div class="row">
-        {% include 'contable/seguros/snippets/presentation.html' %}
-        <div class="col mb-4">
-            <p class="text-body-secondary fs-6 text-uppercase">TOTAL DE TODOS LOS SEGUROS REGISTRADOS {{message}}:
-                <span class="badge rounded-pill text-bg-dark">{{count}}</span>
-            </p>
-        </div>
-    </div>
-    <hr>
-    {% if permisos.puede_crear_seguro or permisos.puede_crear_boleta_pago %}
-    <div class="row mb-4">
-        <div class="col d-flex flex-row-reverse">
-            {% if permisos.puede_crear_seguro %}
-            <a class="btn_guardar" href="{% url 'contable:seguros_create'%}">
-                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" class="bi bi-plus"
-                    viewBox="0 0 16 16">
-                    <path
-                        d="M8 4a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4" />
-                </svg>
-                Añadir Seguro nuevo</a>
+<div class="contable-list-wrapper">
+
+    <!-- ========================================== -->
+    <!-- HEADER BANNER BLANCO SÓLIDO                -->
+    <!-- ========================================== -->
+    <div class="contable-list-header">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <div class="list-breadcrumb">
+                    <a href="{% url 'contable:modulos_contables' %}"><i class="bi bi-grid-fill me-1"></i>Contabilidad</a>
+                    <i class="bi bi-chevron-right small"></i>
+                    <span>Seguros</span>
+                </div>
+
+                <div class="list-header-identity">
+                    <span class="list-title-icon icon-sky">
+                        <i class="bi bi-shield-check"></i>
+                    </span>
+                    <div>
+                        <h1 class="list-header-title">Registro de Seguros</h1>
+                        <div class="list-header-meta">
+                            <span>Total registrados{% if message %} {{ message }}{% endif %}:</span>
+                            <span class="list-count-badge">
+                                <i class="bi bi-shield-fill-check text-primary"></i> {{ count }}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                {% if permisos.puede_crear_seguro %}
+                <a class="btn-solid-sky" href="{% url 'contable:seguros_create' %}">
+                    <i class="bi bi-plus-lg"></i> Añadir Seguro
+                </a>
                 {% endif %}
+
                 {% if permisos.puede_crear_boleta_pago %}
-                <a class="btn_guardar" href="{% url 'contable:seguros_boleta'%}">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" class="bi bi-plus"
-                        viewBox="0 0 16 16">
-                        <path
-                            d="M8 4a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4" />
-                    </svg>
-                    Registrar Boleta</a>
-                    {% endif %}
+                <a class="btn-glass-secondary" href="{% url 'contable:seguros_boleta' %}">
+                    <i class="bi bi-receipt-cutoff text-primary"></i> Registrar Boleta
+                </a>
+                {% endif %}
+            </div>
         </div>
-
-    </div>
-        
-        {% endif %}
-   
-
-    <div class="row align-items-center mb-4 gx-3 gy-2">
-        {% if permisos.puede_consultar_seguros %}
-        <div class="col-12 col-md-12 col-lg-12">
-            {% include 'contable/seguros/snippets/search.html' with query=query %}
-
-        </div>
-        {% endif %}
-        
-        
-      
-        
     </div>
 
-
-
-    {% include 'contable/seguros/table/table.html' %}
-    <hr>
-    {% if page_obj %}
-    {% include 'snippets/pages.html' %}
+    <!-- ========================================== -->
+    <!-- BARRA DE BÚSQUEDA Y FILTROS                -->
+    <!-- ========================================== -->
+    {% if permisos.puede_consultar_seguros %}
+    <div class="list-toolbar-panel animate-fade-in">
+        {% include 'contable/seguros/snippets/search.html' with query=query %}
+    </div>
     {% endif %}
 
+    <!-- ========================================== -->
+    <!-- TABLA GLASS DE SEGUROS                     -->
+    <!-- ========================================== -->
+    <div class="list-table-panel animate-fade-in">
+        {% include 'contable/seguros/table/table.html' %}
+
+        {% if page_obj %}
+        <div class="list-pagination-wrap">
+            {% include 'snippets/pages.html' %}
+        </div>
+        {% endif %}
+    </div>
 </div>
-
-
-
-
 {% endblock %}

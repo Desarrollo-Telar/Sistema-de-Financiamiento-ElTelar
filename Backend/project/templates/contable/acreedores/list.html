@@ -2,81 +2,80 @@
 {% load static %}
 
 {% block css %}
-<link rel="stylesheet" href="{% static 'css/list.css' %}">
-{% endblock%}
+<link rel="stylesheet" href="{% static 'css/contable/contable_glass.css' %}">
+{% endblock %}
 
 {% block content %}
-<div class="container my-4 p-4 bg-white rounded shadow-sm">
-    <div class="row">
-        {% include 'contable/acreedores/snippets/presentation.html' %}
-        <div class="col mb-4">
-            <p class="text-body-secondary fs-6 text-uppercase">TOTAL DE TODOS LOS ACREEDORES REGISTRADOS {{message}}:
-                <span class="badge rounded-pill text-bg-dark">{{count}}</span>
-            </p>
+<div class="contable-list-wrapper">
+
+    <!-- ========================================== -->
+    <!-- HEADER BANNER BLANCO SÓLIDO                -->
+    <!-- ========================================== -->
+    <div class="contable-list-header">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <div class="list-breadcrumb">
+                    <a href="{% url 'contable:modulos_contables' %}"><i class="bi bi-grid-fill me-1"></i>Contabilidad</a>
+                    <i class="bi bi-chevron-right small"></i>
+                    <span>Acreedores</span>
+                </div>
+
+                <div class="list-header-identity">
+                    <span class="list-title-icon">
+                        <i class="bi bi-briefcase-fill"></i>
+                    </span>
+                    <div>
+                        <h1 class="list-header-title">Registro de Acreedores</h1>
+                        <div class="list-header-meta">
+                            <span>Total registrados{% if message %} {{ message }}{% endif %}:</span>
+                            <span class="list-count-badge">
+                                <i class="bi bi-collection-fill text-danger"></i> {{ count }}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                {% if permisos.puede_crear_acreedor %}
+                <a class="btn-solid-primary" href="{% url 'contable:acreedores_create' %}">
+                    <i class="bi bi-plus-lg"></i> Añadir Acreedor
+                </a>
+                {% endif %}
+
+                {% if permisos.puede_crear_boleta_pago %}
+                <a class="btn-glass-accent" href="{% url 'contable:acreedores_boleta' %}">
+                    <i class="bi bi-receipt-cutoff"></i> Registrar Boleta
+                </a>
+                {% endif %}
+
+                <a href="{% url 'report_acreedores_excel' %}?{{ request.GET.urlencode }}" class="btn-glass-secondary" title="Descargar reporte Excel">
+                    <i class="bi bi-file-earmark-excel-fill text-success"></i> Exportar
+                </a>
+            </div>
         </div>
     </div>
-    <hr>
-    {% if permisos.puede_crear_acreedor or permisos.puede_crear_boleta_pago %}
-    <div class="row mb-4">
-        
-        <div class="col d-flex flex-row-reverse">
-            {% if permisos.puede_crear_acreedor %}
-            <a class="btn_guardar" href="{% url 'contable:acreedores_create'%}">
-                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" class="bi bi-plus"
-                    viewBox="0 0 16 16">
-                    <path
-                        d="M8 4a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4" />
-                </svg>
-                Añadir Acreedor nuevo</a>
-            {% endif %}
-            {% if permisos.puede_crear_boleta_pago %}
-            <a class="btn_guardar" href="{% url 'contable:acreedores_boleta'%}">
-                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" class="bi bi-plus"
-                    viewBox="0 0 16 16">
-                    <path
-                        d="M8 4a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4" />
-                </svg>
-                Registrar Boleta</a>
-            {% endif %}
 
-            <div class="col-2 col-md-2 col-lg-1">
-        <a href="{% url 'report_acreedores_excel' %}?{{ request.GET.urlencode }}">
-          <svg xmlns="http://www.w3.org/2000/svg" width="25" height="25" fill="currentColor"
-               class="bi bi-cloud-download" viewBox="0 0 16 16">
-            <path d="M4.406 1.342A5.53 5.53 0 0 1 8 0c2.69 0 4.923 2 5.166 4.579C14.758 4.804 16 6.137 16 7.773 16 9.569 14.502 11 12.687 11H10a.5.5 0 0 1 0-1h2.688C13.979 10 15 8.988 15 7.773c0-1.216-1.02-2.228-2.313-2.228h-.5v-.5C12.188 2.825 10.328 1 8 1a4.53 4.53 0 0 0-2.941 1.1c-.757.652-1.153 1.438-1.153 2.055v.448l-.445.049C2.064 4.805 1 5.952 1 7.318 1 8.785 2.23 10 3.781 10H6a.5.5 0 0 1 0 1H3.781C1.708 11 0 9.366 0 7.318c0-1.763 1.266-3.223 2.942-3.593.143-.863.698-1.723 1.464-2.383"/>
-            <path d="M7.646 15.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 14.293V5.5a.5.5 0 0 0-1 0v8.793l-2.146-2.147a.5.5 0 0 0-.708.708z"/>
-          </svg>
-        </a>
-      </div>
-        </div>
-        
-
+    <!-- ========================================== -->
+    <!-- BARRA DE BÚSQUEDA Y FILTROS                -->
+    <!-- ========================================== -->
+    {% if permisos.puede_consultar_acreedores %}
+    <div class="list-toolbar-panel animate-fade-in">
+        {% include 'contable/acreedores/snippets/search.html' with query=query %}
     </div>
     {% endif %}
 
-    <div class="row align-items-center mb-4 gx-3 gy-2">
-        {% if permisos.puede_consultar_acreedores %}
-        <div class="col-12 col-md-12 col-lg-12">
-            {% include 'contable/acreedores/snippets/search.html' with query=query %}
+    <!-- ========================================== -->
+    <!-- TABLA GLASS DE ACREEDORES                  -->
+    <!-- ========================================== -->
+    <div class="list-table-panel animate-fade-in">
+        {% include 'contable/acreedores/table/table.html' %}
 
+        {% if page_obj %}
+        <div class="list-pagination-wrap">
+            {% include 'snippets/pages.html' %}
         </div>
         {% endif %}
-        
-        
-
     </div>
-
-
-
-    {% include 'contable/acreedores/table/table.html' %}
-    <hr>
-    {% if page_obj %}
-    {% include 'snippets/pages.html' %}
-    {% endif %}
-
 </div>
-
-
-
-
 {% endblock %}

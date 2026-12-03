@@ -1,20 +1,20 @@
 {% load static %}
 
 <!-- Encabezado y Breadcrumbs (estilo glass homologado con Detalle de Crédito) -->
-<div class="contable-header-banner" style="color:black">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3" style="color:black">
+<div class="contable-header-banner" >
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3" >
         <div>
-            <div class="contable-breadcrumb" style="color:black">
-                <a href="{% url 'contable:modulos_contables' %}" style="color:black"><i class="bi bi-grid-fill me-1"></i>Contabilidad</a>
+            <div class="contable-breadcrumb" >
+                <a href="{% url 'contable:modulos_contables' %}" ><i class="bi bi-grid-fill me-1"></i>Contabilidad</a>
                 <i class="bi bi-chevron-right small"></i>
-                <a href="{% url 'contable:seguros' %}" style="color:black">Seguros</a>
+                <a href="{% url 'contable:seguros' %}" >Seguros</a>
                 <i class="bi bi-chevron-right small"></i>
                 <span>{{ object_list.codigo_seguro }}</span>
             </div>
-            <h1 class="contable-header-title" style="color:black">
+            <h1 class="contable-header-title" >
                 Detalles del Seguro: <span class="fst-italic">{{ object_list.codigo_seguro }}</span>
             </h1>
-            <p class="contable-header-subtitle" style="color:black">
+            <p class="contable-header-subtitle" >
                 <i class="bi bi-shield-check me-1"></i> <strong>{{ object_list.nombre_acreedor }}</strong>
                 {% if object_list.sucursal %}
                     &nbsp;|&nbsp; <i class="bi bi-building me-1"></i> Sucursal: <strong>{{ object_list.sucursal.nombre }}</strong>
@@ -22,10 +22,10 @@
             </p>
         </div>
 
-        <div class="contable-summary-box" style="color:black">
-            <span class="contable-summary-label" style="color:black"><i class="bi bi-wallet2 me-1"></i> Saldo Actual</span>
-            <span class="contable-summary-value" style="color:black">Q {{ object_list.formato_saldo_actual }}</span>
-            <span class="contable-summary-sub" id="ultima_cuota" style="color:black">
+        <div class="contable-summary-box" >
+            <span class="contable-summary-label" ><i class="bi bi-wallet2 me-1"></i> Saldo Actual</span>
+            <span class="contable-summary-value" >Q {{ object_list.formato_saldo_actual }}</span>
+            <span class="contable-summary-sub" id="ultima_cuota" >
                 {% if siguiente_pago %}Al {{ siguiente_pago.mostrar_fecha_limite }}{% else %}Sin cuota activa{% endif %}
             </span>
         </div>

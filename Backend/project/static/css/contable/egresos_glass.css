@@ -42,28 +42,24 @@
     color: var(--text-primary);
 }
 
-/* Banner Principal */
+/* Banner Principal (Blanco Sólido sin degradado) */
 .egreso-header-banner {
-    background: linear-gradient(135deg, #660708 0%, #A4161A 60%, #BA181B 100%);
-    color: #ffffff;
+    background: #FFFFFF;
+    color: #0B090A;
+    border: 1px solid #D3D3D3;
+    border-left: 5px solid var(--brand-red-dark);
     border-radius: var(--radius-xl);
     padding: 1.75rem 2rem;
     margin-bottom: 1.75rem;
-    box-shadow: 0 12px 32px rgba(102, 7, 8, 0.25);
+    box-shadow: 0 8px 24px rgba(11, 9, 10, 0.08);
     position: relative;
     overflow: hidden;
 }
 
-.egreso-header-banner::after {
-    content: '';
-    position: absolute;
-    top: -45%;
-    right: -8%;
-    width: 320px;
-    height: 320px;
-    background: radial-gradient(circle, rgba(255, 255, 255, 0.16) 0%, transparent 70%);
-    border-radius: 50%;
-    pointer-events: none;
+.egreso-header-banner .badge.bg-white {
+    background: #f8fafc !important;
+    border: 1px solid #e2e8f0;
+    color: #1e293b !important;
 }
 
 .egreso-header-title {
@@ -71,19 +67,18 @@
     font-weight: 700;
     margin-bottom: 0.25rem;
     letter-spacing: -0.02em;
+    color: #0B090A;
 }
 
 .egreso-header-subtitle {
     font-size: 0.9rem;
-    color: rgba(255, 255, 255, 0.88);
+    color: #475569;
     margin-bottom: 0;
 }
 
 .egreso-summary-box {
-    background: rgba(255, 255, 255, 0.15);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    border: 1px solid rgba(255, 255, 255, 0.3);
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
     border-radius: var(--radius-md);
     padding: 0.8rem 1.35rem;
     text-align: right;
@@ -94,22 +89,22 @@
     font-size: 0.72rem;
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    color: rgba(255, 255, 255, 0.85);
+    color: #64748b;
     display: block;
-    font-weight: 600;
+    font-weight: 700;
 }
 
 .egreso-summary-value {
     font-size: 1.35rem;
     font-weight: 700;
-    color: #ffffff;
+    color: var(--brand-red-dark);
     display: block;
     line-height: 1.25;
 }
 
 .egreso-summary-cat {
     font-size: 0.75rem;
-    color: rgba(255, 255, 255, 0.9);
+    color: #475569;
     display: block;
     margin-top: 0.15rem;
 }
