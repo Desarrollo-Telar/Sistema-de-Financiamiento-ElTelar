@@ -3,6 +3,7 @@ from django import forms
 
 # Models
 from apps.accountings.models import Egress
+from apps.financings.models import Payment
 
 
 # Tiempo
@@ -14,7 +15,9 @@ from django import forms
 class EgresoForm(forms.ModelForm):
     monto_doc = forms.DecimalField(
         required=False,  # Permite que el campo sea opcional
-        widget=forms.TextInput(attrs={'class': 'form-control', 'type': 'number', 'min': '0', 'step': 'any'}),
+        max_digits=15,
+        decimal_places=2,
+        widget=forms.TextInput(attrs={'class': 'form-control', 'type': 'number', 'min': '0', 'step': '0.01'}),
         label='Monto del Documento'
     )
 
@@ -61,7 +64,7 @@ class EgresoForm(forms.ModelForm):
             'fecha_doc_fiscal': forms.TextInput(attrs={'type': 'date', 'class': 'form-control'}),
             'numero_doc': forms.TextInput(attrs={'class': 'form-control'}),
             'nit': forms.TextInput(attrs={'class': 'form-control'}),
-            'monto': forms.TextInput(attrs={'class': 'form-control', 'type': 'number', 'min': '0', 'step': 'any'}),
+            'monto': forms.TextInput(attrs={'class': 'form-control', 'type': 'number', 'min': '0', 'step': '0.01'}),
             'numero_referencia': forms.TextInput(attrs={'class': 'form-control'}),
             'codigo_egreso': forms.Select(choices=[], attrs={'class': 'form-control'}),  # Se definirá más adelante.
             'observaciones': forms.Textarea(attrs={'class': 'form-control', 'rows': '3'}),
@@ -96,6 +99,28 @@ class EgresoForm(forms.ModelForm):
 
         # Asignar las opciones al widget 'Select'
         self.fields['codigo_egreso'].widget.choices = opciones_codigo_ingreso
+
+    def clean_numero_referencia(self):
+        numero_referencia = (self.cleaned_data.get('numero_referencia') or '').strip()
+        if not numero_referencia:
+            return numero_referencia
+
+        qs_egress = Egress.objects.filter(numero_referencia=numero_referencia)
+        if self.instance and self.instance.pk:
+            qs_egress = qs_egress.exclude(pk=self.instance.pk)
+        if qs_egress.exists():
+            raise forms.ValidationError(
+                f'Ya existe un egreso registrado con el número de referencia "{numero_referencia}".'
+            )
+
+        codigo_egreso = (self.data.get('codigo_egreso') or '').strip()
+        if (not self.instance or not self.instance.pk) and codigo_egreso not in ('ACREEDORES', 'PAGO DE SEGUROS'):
+            if Payment.objects.filter(numero_referencia=numero_referencia).exists():
+                raise forms.ValidationError(
+                    f'Ya existe una boleta/pago registrada con el número de referencia "{numero_referencia}".'
+                )
+
+        return numero_referencia
 
 
        

@@ -1,0 +1,462 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block css %}
+<link rel="stylesheet" href="{% static 'css/contable/egresos_glass.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="egreso-wrapper">
+
+    <!-- ========================================== -->
+    <!-- HEADER BANNER - CONTABILIDAD / EGRESOS     -->
+    <!-- ========================================== -->
+    <div class="egreso-header-banner">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <span class="badge bg-white text-dark fw-bold px-3 py-1 mb-2 rounded-pill" style="font-size: 0.74rem; letter-spacing: 0.05em;">
+                    <i class="bi bi-receipt-cutoff text-danger me-1"></i> MÓDULO CONTABLE · EGRESOS
+                </span>
+                <h1 class="egreso-header-title">Registro de Nuevo Egreso</h1>
+                <p class="egreso-header-subtitle">
+                    <i class="bi bi-building me-1"></i> Sucursal: <strong>{{ sucursal.nombre }}</strong>
+                    &nbsp;|&nbsp;
+                    <i class="bi bi-person-circle me-1"></i> Usuario: <strong>{{ request.user.get_full_name|default:request.user.username }}</strong>
+                </p>
+            </div>
+
+            <div class="egreso-summary-box">
+                <span class="egreso-summary-label">
+                    <i class="bi bi-cash-coin me-1"></i> Monto del Egreso
+                </span>
+                <span class="egreso-summary-value" id="resumen_monto_valor">Q 0.00</span>
+                <span class="egreso-summary-cat" id="resumen_categoria_texto">Sin categoría seleccionada</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- BANNER DE ERRORES (AJAX Y SERVIDOR)        -->
+    <!-- ========================================== -->
+    <div id="egreso_alert_banner" class="glass-alert-error animate-fade-in" style="{% if not form.errors %}display: none;{% endif %}">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+            <div>
+                <div class="fw-bold d-flex align-items-center gap-2">
+                    <i class="bi bi-exclamation-octagon-fill fs-5"></i>
+                    <span id="egreso_alert_title">No se pudo registrar el egreso</span>
+                </div>
+                <ul id="egreso_alert_list">
+                    {% for field in form %}
+                        {% for error in field.errors %}
+                            <li><strong>{{ field.label }}:</strong> {{ error }}</li>
+                        {% endfor %}
+                    {% endfor %}
+                    {% for error in form.non_field_errors %}
+                        <li>{{ error }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+            <button type="button" class="btn-close btn-sm" id="btn_cerrar_alerta" aria-label="Cerrar"></button>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- FORMULARIO PRINCIPAL                       -->
+    <!-- ========================================== -->
+    <form method="POST" enctype="multipart/form-data" id="frmRegistroEgreso" novalidate data-list-url="{% url 'contable:egresos' %}">
+        {% csrf_token %}
+
+        <!-- PANEL 1: CLASIFICACIÓN DEL EGRESO -->
+        <div class="glass-panel">
+            <div class="section-header">
+                <h2 class="section-title">
+                    <span class="section-icon-badge"><i class="bi bi-tags-fill"></i></span>
+                    Clasificación del Egreso
+                </h2>
+                <span class="category-pill" id="badge_categoria_activa">
+                    <i class="bi bi-funnel"></i> Seleccione una categoría
+                </span>
+            </div>
+
+            <div class="row g-3 align-items-end">
+                <div class="col-md-8 col-lg-7">
+                    <label class="form-label-custom" for="id_codigo_egreso">
+                        Código de Egreso <span class="req">*</span>
+                    </label>
+                    <select name="codigo_egreso" id="id_codigo_egreso" class="form-select glass-select {% if form.codigo_egreso.errors %}is-invalid{% endif %}" required>
+                        {% for val, label in form.fields.codigo_egreso.widget.choices %}
+                            <option value="{{ val }}" {% if form.codigo_egreso.value == val %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                    <div class="field-error-msg {% if form.codigo_egreso.errors %}visible{% endif %}" data-error-for="codigo_egreso">
+                        {{ form.codigo_egreso.errors.0 }}
+                    </div>
+                </div>
+                <div class="col-md-4 col-lg-5">
+                    <div class="p-2 px-3 rounded-3 bg-white bg-opacity-75 border small text-muted" id="descripcion_categoria_ayuda">
+                        <i class="bi bi-info-circle text-danger me-1"></i>
+                        Seleccione el tipo de egreso para desplegar los campos correspondientes.
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ESTADO VACÍO -->
+        <div id="egreso_empty_state" class="egreso-empty-state animate-fade-in">
+            <div class="egreso-empty-icon">
+                <i class="bi bi-journal-arrow-up"></i>
+            </div>
+            <h5 class="fw-bold text-dark mb-1">Seleccione un Código de Egreso</h5>
+            <p class="text-muted small mb-0">
+                Al elegir la categoría se habilitarán automáticamente los campos contables, fiscales y de comprobantes requeridos.
+            </p>
+        </div>
+
+        <!-- CONTENEDOR DINÁMICO DE CAMPOS -->
+        <div id="egreso_campos_dinamicos" style="display: none;">
+
+            <!-- PANEL 2: DATOS PRINCIPALES DEL EGRESO -->
+            <div class="glass-panel animate-fade-in">
+                <div class="section-header">
+                    <h2 class="section-title">
+                        <span class="section-icon-badge"><i class="bi bi-cash-stack"></i></span>
+                        Información General del Egreso
+                    </h2>
+                    <span class="small text-muted">Los campos con <span class="text-danger fw-bold">*</span> son obligatorios</span>
+                </div>
+
+                <div class="row g-3">
+                    <!-- Fecha -->
+                    <div class="col-md-4 campo-egreso" data-campo="fecha">
+                        <label class="form-label-custom" for="id_fecha">
+                            Fecha del Egreso <span class="req">*</span>
+                        </label>
+                        <input
+                            type="date"
+                            name="fecha"
+                            id="id_fecha"
+                            class="form-control glass-input {% if form.fecha.errors %}is-invalid{% endif %}"
+                            value="{{ form.fecha.value|default:'' }}"
+                            required
+                        >
+                        <div class="field-error-msg {% if form.fecha.errors %}visible{% endif %}" data-error-for="fecha">
+                            {{ form.fecha.errors.0 }}
+                        </div>
+                    </div>
+
+                    <!-- Monto -->
+                    <div class="col-md-4 campo-egreso" data-campo="monto">
+                        <label class="form-label-custom" for="id_monto">
+                            Monto (Q) <span class="req">*</span>
+                        </label>
+                        <div class="input-group">
+                            <span class="input-group-text glass-addon">Q</span>
+                            <input
+                                type="number"
+                                step="0.01"
+                                min="0.01"
+                                name="monto"
+                                id="id_monto"
+                                class="form-control glass-input with-addon {% if form.monto.errors %}is-invalid{% endif %}"
+                                placeholder="0.00"
+                                value="{{ form.monto.value|default:'' }}"
+                                required
+                            >
+                        </div>
+                        <div class="field-error-msg {% if form.monto.errors %}visible{% endif %}" data-error-for="monto">
+                            {{ form.monto.errors.0 }}
+                        </div>
+                    </div>
+
+                    <!-- Número de Referencia -->
+                    <div class="col-md-4 campo-egreso" data-campo="numero_referencia">
+                        <label class="form-label-custom" for="id_numero_referencia">
+                            Número de Referencia <span class="req">*</span>
+                        </label>
+                        <input
+                            type="text"
+                            name="numero_referencia"
+                            id="id_numero_referencia"
+                            class="form-control glass-input {% if form.numero_referencia.errors %}is-invalid{% endif %}"
+                            placeholder="Ej. 12345678"
+                            value="{{ form.numero_referencia.value|default:'' }}"
+                            required
+                        >
+                        <div class="field-error-msg {% if form.numero_referencia.errors %}visible{% endif %}" data-error-for="numero_referencia">
+                            {{ form.numero_referencia.errors.0 }}
+                        </div>
+                    </div>
+
+                    <!-- Nombre del Colaborador (SALARIOS) -->
+                    <div class="col-md-6 campo-egreso" data-campo="nombre" style="display: none;">
+                        <label class="form-label-custom" for="id_nombre">
+                            Nombre del Colaborador <span class="req">*</span>
+                        </label>
+                        <select
+                            name="nombre"
+                            id="id_nombre"
+                            class="form-select glass-select {% if form.nombre.errors %}is-invalid{% endif %}"
+                            data-initial="{{ form.nombre.value|default:'' }}"
+                        ></select>
+                        <div class="field-error-msg {% if form.nombre.errors %}visible{% endif %}" data-error-for="nombre">
+                            {{ form.nombre.errors.0 }}
+                        </div>
+                    </div>
+
+                    <!-- Pago Correspondiente (Select en SALARIOS) -->
+                    <div class="col-md-6 campo-egreso" data-campo="pago_correspondiente_select" style="display: none;">
+                        <label class="form-label-custom" for="id_pago_correspondiente_select">
+                            Pago Correspondiente <span class="req">*</span>
+                        </label>
+                        <select
+                            name="pago_correspondiente"
+                            id="id_pago_correspondiente_select"
+                            class="form-select glass-select {% if form.pago_correspondiente.errors %}is-invalid{% endif %}"
+                            data-initial="{{ form.pago_correspondiente.value|default:'' }}"
+                        ></select>
+                        <div class="field-error-msg {% if form.pago_correspondiente.errors %}visible{% endif %}" data-error-for="pago_correspondiente">
+                            {{ form.pago_correspondiente.errors.0 }}
+                        </div>
+                    </div>
+
+                    <!-- Pago Realizado A (Input texto en OTROS GASTOS GENERALES) -->
+                    <div class="col-md-6 campo-egreso" data-campo="pago_correspondiente_text" style="display: none;">
+                        <label class="form-label-custom" for="id_pago_correspondiente_text">
+                            Pago Realizado A
+                        </label>
+                        <input
+                            type="text"
+                            name="pago_correspondiente"
+                            id="id_pago_correspondiente_text"
+                            class="form-control glass-input {% if form.pago_correspondiente.errors %}is-invalid{% endif %}"
+                            placeholder="Nombre de persona o proveedor..."
+                            value="{{ form.pago_correspondiente.value|default:'' }}"
+                        >
+                        <div class="field-error-msg {% if form.pago_correspondiente.errors %}visible{% endif %}" data-error-for="pago_correspondiente">
+                            {{ form.pago_correspondiente.errors.0 }}
+                        </div>
+                    </div>
+
+                    <!-- Tipo de Gasto (GASTOS POR DESEMBOLSOS) -->
+                    <div class="col-md-6 campo-egreso" data-campo="tipo_gasto" style="display: none;">
+                        <label class="form-label-custom" for="id_tipo_gasto">
+                            Tipo de Gasto <span class="req">*</span>
+                        </label>
+                        <select
+                            name="tipo_gasto"
+                            id="id_tipo_gasto"
+                            class="form-select glass-select {% if form.tipo_gasto.errors %}is-invalid{% endif %}"
+                            data-initial="{{ form.tipo_gasto.value|default:'' }}"
+                        ></select>
+                        <div class="field-error-msg {% if form.tipo_gasto.errors %}visible{% endif %}" data-error-for="tipo_gasto">
+                            {{ form.tipo_gasto.errors.0 }}
+                        </div>
+                    </div>
+
+                    <!-- Tipo de Impuesto (PAGO DE IMPUESTOS) -->
+                    <div class="col-md-6 campo-egreso" data-campo="tipo_impuesto" style="display: none;">
+                        <label class="form-label-custom" for="id_tipo_impuesto">
+                            Tipo de Impuesto <span class="req">*</span>
+                        </label>
+                        <select
+                            name="tipo_impuesto"
+                            id="id_tipo_impuesto"
+                            class="form-select glass-select {% if form.tipo_impuesto.errors %}is-invalid{% endif %}"
+                            data-initial="{{ form.tipo_impuesto.value|default:'' }}"
+                        ></select>
+                        <div class="field-error-msg {% if form.tipo_impuesto.errors %}visible{% endif %}" data-error-for="tipo_impuesto">
+                            {{ form.tipo_impuesto.errors.0 }}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PANEL 3: INFORMACIÓN DEL DOCUMENTO FISCAL (CONDICIONAL) -->
+            <div class="glass-panel animate-fade-in" id="panel_documento_fiscal" style="display: none;">
+                <div class="section-header">
+                    <h2 class="section-title">
+                        <span class="section-icon-badge"><i class="bi bi-file-earmark-text-fill"></i></span>
+                        Datos del Documento Fiscal
+                    </h2>
+                    <span class="badge bg-light text-dark border rounded-pill px-3 py-1">Opcional / Respaldo Tributario</span>
+                </div>
+
+                <div class="row g-3">
+                    <div class="col-md-3 campo-egreso" data-campo="fecha_doc_fiscal">
+                        <label class="form-label-custom" for="id_fecha_doc_fiscal">
+                            Fecha Doc. Fiscal
+                        </label>
+                        <input
+                            type="date"
+                            name="fecha_doc_fiscal"
+                            id="id_fecha_doc_fiscal"
+                            class="form-control glass-input {% if form.fecha_doc_fiscal.errors %}is-invalid{% endif %}"
+                            value="{{ form.fecha_doc_fiscal.value|default:'' }}"
+                        >
+                        <div class="field-error-msg {% if form.fecha_doc_fiscal.errors %}visible{% endif %}" data-error-for="fecha_doc_fiscal">
+                            {{ form.fecha_doc_fiscal.errors.0 }}
+                        </div>
+                    </div>
+
+                    <div class="col-md-3 campo-egreso" data-campo="numero_doc">
+                        <label class="form-label-custom" for="id_numero_doc">
+                            Número de Documento
+                        </label>
+                        <input
+                            type="text"
+                            name="numero_doc"
+                            id="id_numero_doc"
+                            class="form-control glass-input {% if form.numero_doc.errors %}is-invalid{% endif %}"
+                            placeholder="Serie / No. Factura"
+                            value="{{ form.numero_doc.value|default:'' }}"
+                        >
+                        <div class="field-error-msg {% if form.numero_doc.errors %}visible{% endif %}" data-error-for="numero_doc">
+                            {{ form.numero_doc.errors.0 }}
+                        </div>
+                    </div>
+
+                    <div class="col-md-3 campo-egreso" data-campo="nit">
+                        <label class="form-label-custom" for="id_nit">
+                            NIT del Proveedor
+                        </label>
+                        <input
+                            type="text"
+                            name="nit"
+                            id="id_nit"
+                            class="form-control glass-input {% if form.nit.errors %}is-invalid{% endif %}"
+                            placeholder="Ej. 1234567-8 o CF"
+                            value="{{ form.nit.value|default:'' }}"
+                        >
+                        <div class="field-error-msg {% if form.nit.errors %}visible{% endif %}" data-error-for="nit">
+                            {{ form.nit.errors.0 }}
+                        </div>
+                    </div>
+
+                    <div class="col-md-3 campo-egreso" data-campo="monto_doc">
+                        <label class="form-label-custom" for="id_monto_doc">
+                            Monto del Documento (Q)
+                        </label>
+                        <div class="input-group">
+                            <span class="input-group-text glass-addon">Q</span>
+                            <input
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                name="monto_doc"
+                                id="id_monto_doc"
+                                class="form-control glass-input with-addon {% if form.monto_doc.errors %}is-invalid{% endif %}"
+                                placeholder="0.00"
+                                value="{{ form.monto_doc.value|default:'' }}"
+                            >
+                        </div>
+                        <div class="field-error-msg {% if form.monto_doc.errors %}visible{% endif %}" data-error-for="monto_doc">
+                            {{ form.monto_doc.errors.0 }}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PANEL 4: SOPORTES ADJUNTOS Y OBSERVACIONES -->
+            <div class="glass-panel animate-fade-in">
+                <div class="section-header">
+                    <h2 class="section-title">
+                        <span class="section-icon-badge"><i class="bi bi-paperclip"></i></span>
+                        Comprobantes y Observaciones
+                    </h2>
+                    <span class="small text-muted">Formatos aceptados: PDF, imágenes, Office</span>
+                </div>
+
+                <div class="row g-3">
+                    <!-- Boleta -->
+                    <div class="col-md-6 campo-egreso" data-campo="boleta">
+                        <label class="form-label-custom" for="id_boleta">
+                            <i class="bi bi-file-earmark-arrow-up text-danger me-1"></i> Boleta / Comprobante Bancario
+                        </label>
+                        <div class="glass-upload-box" id="upload_box_boleta">
+                            <input
+                                type="file"
+                                name="boleta"
+                                id="id_boleta"
+                                class="form-control glass-input"
+                                accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,image/*"
+                            >
+                            <div class="upload-file-meta" id="meta_boleta">
+                                <span class="text-truncate"><i class="bi bi-check-circle-fill text-success me-1"></i> <span class="file-name"></span></span>
+                                <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 btn-clear-file" data-target="id_boleta" title="Quitar archivo">
+                                    <i class="bi bi-x-lg"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="field-error-msg {% if form.boleta.errors %}visible{% endif %}" data-error-for="boleta">
+                            {{ form.boleta.errors.0 }}
+                        </div>
+                    </div>
+
+                    <!-- Documento -->
+                    <div class="col-md-6 campo-egreso" data-campo="documento" style="display: none;">
+                        <label class="form-label-custom" for="id_documento" id="label_documento_texto">
+                            <i class="bi bi-file-earmark-pdf text-danger me-1"></i> Documento de Respaldo / Factura
+                        </label>
+                        <div class="glass-upload-box" id="upload_box_documento">
+                            <input
+                                type="file"
+                                name="documento"
+                                id="id_documento"
+                                class="form-control glass-input"
+                                accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,image/*"
+                            >
+                            <div class="upload-file-meta" id="meta_documento">
+                                <span class="text-truncate"><i class="bi bi-check-circle-fill text-success me-1"></i> <span class="file-name"></span></span>
+                                <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 btn-clear-file" data-target="id_documento" title="Quitar archivo">
+                                    <i class="bi bi-x-lg"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="field-error-msg {% if form.documento.errors %}visible{% endif %}" data-error-for="documento">
+                            {{ form.documento.errors.0 }}
+                        </div>
+                    </div>
+
+                    <!-- Observaciones -->
+                    <div class="col-12 campo-egreso" data-campo="observaciones" style="display: none;">
+                        <label class="form-label-custom" for="id_observaciones">
+                            Observaciones / Detalle
+                        </label>
+                        <textarea
+                            name="observaciones"
+                            id="id_observaciones"
+                            rows="3"
+                            class="form-control glass-input {% if form.observaciones.errors %}is-invalid{% endif %}"
+                            placeholder="Agregue notas, concepto del gasto o aclaraciones relevantes..."
+                        >{{ form.observaciones.value|default:'' }}</textarea>
+                        <div class="field-error-msg {% if form.observaciones.errors %}visible{% endif %}" data-error-for="observaciones">
+                            {{ form.observaciones.errors.0 }}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- BARRA DE ACCIONES -->
+            <div class="egreso-actions-bar animate-fade-in">
+                <a href="{% url 'contable:egresos' %}" class="btn-glass-secondary">
+                    <i class="bi bi-arrow-left"></i> Volver a Egresos
+                </a>
+
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn-glass-secondary" id="btn_limpiar_egreso">
+                        <i class="bi bi-eraser"></i> Limpiar
+                    </button>
+                    <button type="submit" class="btn-glass-primary" id="btn_registro">
+                        <i class="bi bi-check-circle-fill"></i>
+                        <span class="btn-label">Registrar Egreso</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </form>
+</div>
+{% endblock %}
+
+{% block js %}
+<script type="module" src="{% static 'js/contable/egresos_create.js' %}"></script>
+{% endblock %}
