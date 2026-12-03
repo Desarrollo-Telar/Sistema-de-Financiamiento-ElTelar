@@ -241,10 +241,10 @@ class Egress(models.Model):
             return '{}{}'.format(MEDIA_URL,self.documento)
 
     def fmonto(self):
-        return formatear_numero(self.monto)
+        return formatear_numero(self.monto) if self.monto is not None else '0.00'
     
     def fmontoD(self):
-        return formatear_numero(self.monto)
+        return formatear_numero(self.monto_doc) if self.monto_doc is not None else '0.00'
 
     class Meta:
         verbose_name = "Egreso"

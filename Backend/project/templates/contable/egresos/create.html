@@ -15,12 +15,16 @@
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
             <div>
                 <span class="badge bg-white text-dark fw-bold px-3 py-1 mb-2 rounded-pill" style="font-size: 0.74rem; letter-spacing: 0.05em;">
-                    <i class="bi bi-receipt-cutoff text-danger me-1"></i> MÓDULO CONTABLE · EGRESOS
+                    <i class="bi bi-receipt-cutoff text-danger me-1"></i> MÓDULO CONTABLE · {% if es_edicion %}EDICIÓN DE EGRESO{% else %}EGRESOS{% endif %}
                 </span>
-                <h1 class="egreso-header-title">Registro de Nuevo Egreso</h1>
+                <h1 class="egreso-header-title">
+                    {% if es_edicion %}Editar Egreso #{{ egreso.id }}{% else %}Registro de Nuevo Egreso{% endif %}
+                </h1>
                 <p class="egreso-header-subtitle">
-                    <i class="bi bi-building me-1"></i> Sucursal: <strong>{{ sucursal.nombre }}</strong>
-                    &nbsp;|&nbsp;
+                    {% if sucursal %}
+                        <i class="bi bi-building me-1"></i> Sucursal: <strong>{{ sucursal.nombre }}</strong>
+                        &nbsp;|&nbsp;
+                    {% endif %}
                     <i class="bi bi-person-circle me-1"></i> Usuario: <strong>{{ request.user.get_full_name|default:request.user.username }}</strong>
                 </p>
             </div>
@@ -63,7 +67,7 @@
     <!-- ========================================== -->
     <!-- FORMULARIO PRINCIPAL                       -->
     <!-- ========================================== -->
-    <form method="POST" enctype="multipart/form-data" id="frmRegistroEgreso" novalidate data-list-url="{% url 'contable:egresos' %}">
+    <form method="POST" enctype="multipart/form-data" id="frmRegistroEgreso" novalidate data-list-url="{% if es_edicion and egreso %}{% url 'contable:egresos_detail' egreso.id %}{% else %}{% url 'contable:egresos' %}{% endif %}" data-es-edicion="{% if es_edicion %}true{% else %}false{% endif %}">
         {% csrf_token %}
 
         <!-- PANEL 1: CLASIFICACIÓN DEL EGRESO -->
@@ -136,7 +140,7 @@
                             name="fecha"
                             id="id_fecha"
                             class="form-control glass-input {% if form.fecha.errors %}is-invalid{% endif %}"
-                            value="{{ form.fecha.value|default:'' }}"
+                            value="{% if form.fecha.value %}{{ form.fecha.value|date:'Y-m-d'|default:form.fecha.value }}{% endif %}"
                             required
                         >
                         <div class="field-error-msg {% if form.fecha.errors %}visible{% endif %}" data-error-for="fecha">
@@ -291,7 +295,7 @@
                             name="fecha_doc_fiscal"
                             id="id_fecha_doc_fiscal"
                             class="form-control glass-input {% if form.fecha_doc_fiscal.errors %}is-invalid{% endif %}"
-                            value="{{ form.fecha_doc_fiscal.value|default:'' }}"
+                            value="{% if form.fecha_doc_fiscal.value %}{{ form.fecha_doc_fiscal.value|date:'Y-m-d'|default:form.fecha_doc_fiscal.value }}{% endif %}"
                         >
                         <div class="field-error-msg {% if form.fecha_doc_fiscal.errors %}visible{% endif %}" data-error-for="fecha_doc_fiscal">
                             {{ form.fecha_doc_fiscal.errors.0 }}
@@ -373,6 +377,12 @@
                             <i class="bi bi-file-earmark-arrow-up text-danger me-1"></i> Boleta / Comprobante Bancario
                         </label>
                         <div class="glass-upload-box" id="upload_box_boleta">
+                            {% if es_edicion and egreso.boleta %}
+                            <div class="small mb-2 d-flex align-items-center justify-content-between bg-white px-2 py-1 rounded border">
+                                <span class="text-muted"><i class="bi bi-file-earmark-check text-success me-1"></i> Archivo actual cargado</span>
+                                <a href="{{ egreso.get_boleta }}" target="_blank" class="fw-bold text-danger text-decoration-none">Ver actual <i class="bi bi-box-arrow-up-right"></i></a>
+                            </div>
+                            {% endif %}
                             <input
                                 type="file"
                                 name="boleta"
@@ -398,6 +408,12 @@
                             <i class="bi bi-file-earmark-pdf text-danger me-1"></i> Documento de Respaldo / Factura
                         </label>
                         <div class="glass-upload-box" id="upload_box_documento">
+                            {% if es_edicion and egreso.documento %}
+                            <div class="small mb-2 d-flex align-items-center justify-content-between bg-white px-2 py-1 rounded border">
+                                <span class="text-muted"><i class="bi bi-file-earmark-check text-success me-1"></i> Documento actual cargado</span>
+                                <a href="{{ egreso.get_documento }}" target="_blank" class="fw-bold text-danger text-decoration-none">Ver actual <i class="bi bi-box-arrow-up-right"></i></a>
+                            </div>
+                            {% endif %}
                             <input
                                 type="file"
                                 name="documento"
@@ -438,17 +454,19 @@
 
             <!-- BARRA DE ACCIONES -->
             <div class="egreso-actions-bar animate-fade-in">
-                <a href="{% url 'contable:egresos' %}" class="btn-glass-secondary">
-                    <i class="bi bi-arrow-left"></i> Volver a Egresos
+                <a href="{% if es_edicion and egreso %}{% url 'contable:egresos_detail' egreso.id %}{% else %}{% url 'contable:egresos' %}{% endif %}" class="btn-glass-secondary">
+                    <i class="bi bi-arrow-left"></i> {% if es_edicion %}Volver al Detalle{% else %}Volver a Egresos{% endif %}
                 </a>
 
                 <div class="d-flex flex-wrap gap-2">
+                    {% if not es_edicion %}
                     <button type="button" class="btn-glass-secondary" id="btn_limpiar_egreso">
                         <i class="bi bi-eraser"></i> Limpiar
                     </button>
+                    {% endif %}
                     <button type="submit" class="btn-glass-primary" id="btn_registro">
                         <i class="bi bi-check-circle-fill"></i>
-                        <span class="btn-label">Registrar Egreso</span>
+                        <span class="btn-label">{% if es_edicion %}Guardar Cambios{% else %}Registrar Egreso{% endif %}</span>
                     </button>
                 </div>
             </div>

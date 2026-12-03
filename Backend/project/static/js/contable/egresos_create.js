@@ -189,6 +189,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnLimpiar = document.getElementById('btn_limpiar_egreso');
     const btnRegistro = document.getElementById('btn_registro');
     const inputMonto = document.getElementById('id_monto');
+    const esEdicion = form.dataset.esEdicion === 'true';
+    const originalBtnHtml = btnRegistro ? btnRegistro.innerHTML : '';
 
     // Poblar selects dinámicos
     poblarSelect(document.getElementById('id_nombre'), OPCIONES_COLABORADORES);
@@ -433,12 +435,10 @@ document.addEventListener('DOMContentLoaded', () => {
     function setLoading(cargando) {
         if (!btnRegistro) return;
         btnRegistro.disabled = cargando;
-        const label = btnRegistro.querySelector('.btn-label');
         if (cargando) {
-            btnRegistro.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> <span class="btn-label">Registrando...</span>';
+            btnRegistro.innerHTML = `<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> <span class="btn-label">${esEdicion ? 'Guardando...' : 'Registrando...'}</span>`;
         } else {
-            btnRegistro.innerHTML = '<i class="bi bi-check-circle-fill"></i> <span class="btn-label">Registrar Egreso</span>';
-            if (label) label.textContent = 'Registrar Egreso';
+            btnRegistro.innerHTML = originalBtnHtml;
         }
     }
 
@@ -484,6 +484,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (response.ok && data && data.ok) {
                 if (typeof Swal !== 'undefined') {
+                    if (esEdicion) {
+                        await Swal.fire({
+                            icon: 'success',
+                            title: '¡Egreso actualizado!',
+                            text: data.message || 'Los cambios se guardaron correctamente.',
+                            confirmButtonText: 'Ver detalle del egreso',
+                            confirmButtonColor: '#059669',
+                        });
+                        window.location.href = data.redirect_url || listUrl;
+                        return;
+                    }
+
                     const result = await Swal.fire({
                         icon: 'success',
                         title: '¡Egreso registrado con éxito!',

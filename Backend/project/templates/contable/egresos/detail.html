@@ -1,169 +1,324 @@
 {% extends 'base.html' %}
 {% load static %}
 
+{% block css %}
+<link rel="stylesheet" href="{% static 'css/contable/contable_glass.css' %}">
+{% endblock %}
+
 {% block content %}
-<div class="row box">
-    <div class="row">
-        {% if object_list.fecha %}
-        <p class="fw-bold">
-            FECHA:
-            <span class="fw-normal">{{object_list.fecha}}</span>
-        </p>
-        {%endif%}
+<div class="contable-wrapper">
 
-        {% if object_list.fecha_doc_fiscal %}
-        <p class="fw-bold">
-            FECHA DEL DOCUMENTO FISCAL:
-            <span class="fw-normal">{{object_list.fecha_doc_fiscal}}</span>
-        </p>
-        {%endif%}
+    <!-- ========================================== -->
+    <!-- HEADER BANNER - DETALLE DE EGRESO          -->
+    <!-- ========================================== -->
+    <div class="contable-header-banner">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <div class="contable-breadcrumb">
+                    <a href="{% url 'contable:modulos_contables' %}"><i class="bi bi-grid-fill me-1"></i>Contabilidad</a>
+                    <i class="bi bi-chevron-right small"></i>
+                    <a href="{% url 'contable:egresos' %}">Egresos</a>
+                    <i class="bi bi-chevron-right small"></i>
+                    <span>#{{ object_list.id }}</span>
+                </div>
 
-        {% if object_list.numero_doc %}
-        <p class="fw-bold">
-            NUMERO DEL DOCUMENTO FISCAL
-            <span class="fw-normal">{{object_list.numero_doc}}</span>
-        </p>
-        {%endif%}
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <span class="badge bg-white text-dark fw-bold px-3 py-1 rounded-pill" style="font-size: 0.74rem; letter-spacing: 0.05em;">
+                        <i class="bi bi-receipt-cutoff text-danger me-1"></i> DETALLE DE EGRESO
+                    </span>
+                    {% if object_list.status %}
+                        <span class="badge bg-success px-3 py-1 rounded-pill" style="font-size: 0.74rem;">
+                            <i class="bi bi-check-circle-fill me-1"></i> VINCULADO EN BANCO
+                        </span>
+                    {% else %}
+                        <span class="badge bg-warning text-dark px-3 py-1 rounded-pill" style="font-size: 0.74rem;">
+                            <i class="bi bi-clock-history me-1"></i> PENDIENTE DE VINCULAR
+                        </span>
+                    {% endif %}
+                </div>
 
-        {% if object_list.nit %}
-        <p class="fw-bold">
-            NIT:
-            <span class="fw-normal">{{object_list.nit}}</span>
-        </p>
-        {%endif%}
-        {% if object_list.numero_referencia %}
-        <p class="fw-bold">
-            NUMERO DE REFERENCIA:
-            <span class="fw-normal">{{object_list.numero_referencia}}</span>
-        </p>
-        {%endif%}
+                <h1 class="contable-header-title">
+                    {{ object_list.codigo_egreso|default:"Egreso Contable" }}
+                </h1>
+                <p class="contable-header-subtitle">
+                    <i class="bi bi-hash me-1"></i> Ref.: <strong>{{ object_list.numero_referencia|default:"---" }}</strong>
+                    {% if object_list.sucursal %}
+                        &nbsp;|&nbsp; <i class="bi bi-building me-1"></i> Sucursal: <strong>{{ object_list.sucursal.nombre }}</strong>
+                    {% endif %}
+                    &nbsp;|&nbsp; <i class="bi bi-calendar3 me-1"></i> Registrado: <strong>{{ object_list.fecha_registro }}</strong>
+                </p>
+            </div>
 
-        {% if object_list.monto %}
-        <p class="fw-bold">
-            MONTO:
-            <span class="fw-normal">{{object_list.fmonto}}</span>
-        </p>
-        {%endif%}
-
-        {% if object_list.monto_doc %}
-        <p class="fw-bold">
-            MONTO DEL DOCUMENTO FISCAL:
-            <span class="fw-normal">{{object_list.fmontoD}}</span>
-        </p>
-        {%endif%}
-
-        {% if object_list.codigo_egreso %}
-        <p class="fw-bold">
-            CODIGO DE GASTO:
-            <span class="fw-normal">{{object_list.codigo_egreso}}</span>
-        </p>
-        {%endif%}
-
-        {% if object_list.descripcion %}
-        <p class="fw-bold">
-            DESCRIPCION:
-
-        </p>
-        <textarea class="form-control" id="exampleFormControlTextarea1" rows="3" style="margin-bottom: 2rem;" disabled>
-            {{object_list.descripcion}}
-        </textarea>
-        {%endif%}
-
-        {% if object_list.observaciones %}
-        <p class="fw-bold">
-            OBSERVACIONES:
-
-        </p>
-        <textarea class="form-control" id="exampleFormControlTextarea1" rows="3" style="margin-bottom: 2rem;" disabled>
-            {{object_list.observaciones}}
-        </textarea>
-        {%endif%}
-
-
-
-
-
-        {% if object_list.nombre %}
-        <p class="fw-bold">
-            Nombre del Colaborador:
-            <span class="fw-normal">{{object_list.nombre}}</span>
-        </p>
-        {%endif%}
-
-        {% if object_list.pago_correspondiente %}
-        <p class="fw-bold">
-            Pago Correspondiente:
-            <span class="fw-normal">{{object_list.pago_correspondiente}}</span>
-        </p>
-        {%endif%}
-
-        {% if object_list.tipo_impuesto %}
-        <p class="fw-bold">
-            Tipo de Impuesto:
-            <span class="fw-normal">{{object_list.tipo_impuesto}}</span>
-        </p>
-        {%endif%}
-
-        {% if object_list.acreedor %}
-        <p class="fw-bold">
-            Acreedor:
-            <span class="fw-normal">{{object_list.acreedor}}</span>
-        </p>
-        {%endif%}
-
-        {% if object_list.seguro %}
-        <p class="fw-bold">
-            Seguro:
-            <span class="fw-normal">{{object_list.seguro}}</span>
-        </p>
-        {%endif%}
-
-        {% if object_list.tipo_gasto %}
-        <p class="fw-bold">
-            Tipo de Gasto:
-            <span class="fw-normal">{{object_list.tipo_gasto}}</span>
-        </p>
-        {%endif%}
-        {% if object_list.boleta %}
-        <a href="{{object_list.get_boleta}}" class="fw-bold">
-            <svg xmlns="http://www.w3.org/2000/svg" width="25" height="25" fill="currentColor"
-                class="bi bi-file-earmark-text-fill" viewBox="0 0 16 16">
-                <path
-                    d="M9.293 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V4.707A1 1 0 0 0 13.707 4L10 .293A1 1 0 0 0 9.293 0M9.5 3.5v-2l3 3h-2a1 1 0 0 1-1-1M4.5 9a.5.5 0 0 1 0-1h7a.5.5 0 0 1 0 1zM4 10.5a.5.5 0 0 1 .5-.5h7a.5.5 0 0 1 0 1h-7a.5.5 0 0 1-.5-.5m.5 2.5a.5.5 0 0 1 0-1h4a.5.5 0 0 1 0 1z" />
-            </svg>
-            Boleta
-        </a>
-        {%endif%}
-
-        {% if object_list.documento %}
-        <a href="{{object_list.get_documento}}" class="fw-bold">
-            <svg xmlns="http://www.w3.org/2000/svg" width="25" height="25" fill="currentColor"
-                class="bi bi-file-earmark-text-fill" viewBox="0 0 16 16">
-                <path
-                    d="M9.293 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V4.707A1 1 0 0 0 13.707 4L10 .293A1 1 0 0 0 9.293 0M9.5 3.5v-2l3 3h-2a1 1 0 0 1-1-1M4.5 9a.5.5 0 0 1 0-1h7a.5.5 0 0 1 0 1zM4 10.5a.5.5 0 0 1 .5-.5h7a.5.5 0 0 1 0 1h-7a.5.5 0 0 1-.5-.5m.5 2.5a.5.5 0 0 1 0-1h4a.5.5 0 0 1 0 1z" />
-            </svg>
-            Documento
-        </a>
-        {%endif%}
-
-
-
-
+            <div class="contable-summary-box">
+                <span class="contable-summary-label">
+                    <i class="bi bi-cash-coin me-1"></i> Monto del Egreso
+                </span>
+                <span class="contable-summary-value">Q {{ object_list.fmonto }}</span>
+                {% if object_list.fecha %}
+                <span class="contable-summary-sub">
+                    <i class="bi bi-calendar-event me-1"></i> Fecha: {{ object_list.fecha }}
+                </span>
+                {% endif %}
+            </div>
+        </div>
     </div>
-    <div class="row" style="margin-top: 1rem;">
-        {% if permisos.puede_modificar_registro_egreso %}
-        <div class="col">
-            <a href="{% url 'contable:egresos_update' object_list.id %}" class="btn_guardar">Editar</a>
+
+    <!-- ========================================== -->
+    <!-- PANEL 1: INFORMACIÓN GENERAL               -->
+    <!-- ========================================== -->
+    <div class="glass-panel animate-fade-in">
+        <div class="section-header">
+            <h2 class="section-title">
+                <span class="section-icon-badge"><i class="bi bi-info-circle-fill"></i></span>
+                Información General del Egreso
+            </h2>
+            <span class="status-pill {% if object_list.status %}status-success{% else %}status-warning{% endif %}">
+                <i class="bi {% if object_list.status %}bi-check-circle-fill{% else %}bi-hourglass-split{% endif %}"></i>
+                {% if object_list.status %}Conciliado{% else %}Pendiente{% endif %}
+            </span>
+        </div>
+
+        <div class="row g-3">
+            {% if object_list.fecha %}
+            <div class="col-md-4">
+                <div class="detail-item-card">
+                    <div class="detail-item-label"><i class="bi bi-calendar-date text-danger"></i> Fecha del Egreso</div>
+                    <div class="detail-item-value">{{ object_list.fecha }}</div>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if object_list.numero_referencia %}
+            <div class="col-md-4">
+                <div class="detail-item-card">
+                    <div class="detail-item-label"><i class="bi bi-upc-scan text-danger"></i> Número de Referencia</div>
+                    <div class="detail-item-value font-monospace">{{ object_list.numero_referencia }}</div>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if object_list.codigo_egreso %}
+            <div class="col-md-4">
+                <div class="detail-item-card">
+                    <div class="detail-item-label"><i class="bi bi-tags-fill text-danger"></i> Código de Gasto</div>
+                    <div class="detail-item-value">{{ object_list.codigo_egreso }}</div>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if object_list.nombre %}
+            <div class="col-md-4">
+                <div class="detail-item-card">
+                    <div class="detail-item-label"><i class="bi bi-person-badge-fill text-danger"></i> Nombre del Colaborador</div>
+                    <div class="detail-item-value">{{ object_list.nombre }}</div>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if object_list.pago_correspondiente %}
+            <div class="col-md-4">
+                <div class="detail-item-card">
+                    <div class="detail-item-label"><i class="bi bi-wallet2 text-danger"></i> Pago Correspondiente</div>
+                    <div class="detail-item-value">{{ object_list.pago_correspondiente }}</div>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if object_list.tipo_impuesto %}
+            <div class="col-md-4">
+                <div class="detail-item-card">
+                    <div class="detail-item-label"><i class="bi bi-bank text-danger"></i> Tipo de Impuesto</div>
+                    <div class="detail-item-value">{{ object_list.tipo_impuesto }}</div>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if object_list.tipo_gasto %}
+            <div class="col-md-4">
+                <div class="detail-item-card">
+                    <div class="detail-item-label"><i class="bi bi-diagram-3-fill text-danger"></i> Tipo de Gasto</div>
+                    <div class="detail-item-value">{{ object_list.tipo_gasto }}</div>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if object_list.acreedor %}
+            <div class="col-md-4">
+                <div class="detail-item-card">
+                    <div class="detail-item-label"><i class="bi bi-briefcase-fill text-danger"></i> Acreedor Asociado</div>
+                    <div class="detail-item-value">
+                        <a href="{% url 'contable:acreedores_detail' object_list.acreedor.id %}" class="text-danger text-decoration-none">
+                            {{ object_list.acreedor }} <i class="bi bi-box-arrow-up-right small"></i>
+                        </a>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if object_list.seguro %}
+            <div class="col-md-4">
+                <div class="detail-item-card">
+                    <div class="detail-item-label"><i class="bi bi-shield-check text-danger"></i> Seguro Asociado</div>
+                    <div class="detail-item-value">
+                        <a href="{% url 'contable:seguros_detail' object_list.seguro.id %}" class="text-danger text-decoration-none">
+                            {{ object_list.seguro }} <i class="bi bi-box-arrow-up-right small"></i>
+                        </a>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- PANEL 2: DOCUMENTO FISCAL (CONDICIONAL)    -->
+    <!-- ========================================== -->
+    {% if object_list.fecha_doc_fiscal or object_list.numero_doc or object_list.nit or object_list.monto_doc %}
+    <div class="glass-panel animate-fade-in">
+        <div class="section-header">
+            <h2 class="section-title">
+                <span class="section-icon-badge badge-sky"><i class="bi bi-file-earmark-ruled-fill"></i></span>
+                Información del Documento Fiscal
+            </h2>
+            <span class="status-pill status-info"><i class="bi bi-receipt"></i> Respaldo Tributario</span>
+        </div>
+
+        <div class="row g-3">
+            {% if object_list.fecha_doc_fiscal %}
+            <div class="col-md-3">
+                <div class="detail-item-card">
+                    <div class="detail-item-label"><i class="bi bi-calendar2-check text-primary"></i> Fecha Doc. Fiscal</div>
+                    <div class="detail-item-value">{{ object_list.fecha_doc_fiscal }}</div>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if object_list.numero_doc %}
+            <div class="col-md-3">
+                <div class="detail-item-card">
+                    <div class="detail-item-label"><i class="bi bi-hash text-primary"></i> No. Documento</div>
+                    <div class="detail-item-value font-monospace">{{ object_list.numero_doc }}</div>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if object_list.nit %}
+            <div class="col-md-3">
+                <div class="detail-item-card">
+                    <div class="detail-item-label"><i class="bi bi-person-vcard text-primary"></i> NIT</div>
+                    <div class="detail-item-value font-monospace">{{ object_list.nit }}</div>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if object_list.monto_doc %}
+            <div class="col-md-3">
+                <div class="detail-item-card">
+                    <div class="detail-item-label"><i class="bi bi-currency-dollar text-primary"></i> Monto Documento</div>
+                    <div class="detail-item-value text-success">Q {{ object_list.fmontoD }}</div>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- ========================================== -->
+    <!-- PANEL 3: DESCRIPCIÓN Y OBSERVACIONES       -->
+    <!-- ========================================== -->
+    {% if object_list.descripcion or object_list.observaciones %}
+    <div class="glass-panel animate-fade-in">
+        <div class="section-header">
+            <h2 class="section-title">
+                <span class="section-icon-badge badge-amber"><i class="bi bi-card-text"></i></span>
+                Descripción y Observaciones
+            </h2>
+        </div>
+
+        <div class="row g-3">
+            {% if object_list.descripcion %}
+            <div class="{% if object_list.observaciones %}col-md-6{% else %}col-12{% endif %}">
+                <div class="detail-item-label mb-2">Descripción</div>
+                <div class="detail-note-box">{{ object_list.descripcion }}</div>
+            </div>
+            {% endif %}
+
+            {% if object_list.observaciones %}
+            <div class="{% if object_list.descripcion %}col-md-6{% else %}col-12{% endif %}">
+                <div class="detail-item-label mb-2">Observaciones</div>
+                <div class="detail-note-box">{{ object_list.observaciones }}</div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- ========================================== -->
+    <!-- PANEL 4: COMPROBANTES ADJUNTOS             -->
+    <!-- ========================================== -->
+    <div class="glass-panel animate-fade-in">
+        <div class="section-header">
+            <h2 class="section-title">
+                <span class="section-icon-badge"><i class="bi bi-paperclip"></i></span>
+                Comprobantes y Documentos Adjuntos
+            </h2>
+        </div>
+
+        {% if object_list.boleta or object_list.documento %}
+        <div class="row g-3">
+            {% if object_list.boleta %}
+            <div class="col-md-6">
+                <a href="{{ object_list.get_boleta }}" target="_blank" class="attachment-glass-card">
+                    <div class="d-flex align-items-center gap-3">
+                        <span class="attachment-icon"><i class="bi bi-file-earmark-text-fill"></i></span>
+                        <div>
+                            <div class="fw-bold">Boleta / Comprobante Bancario</div>
+                            <div class="small text-muted">Click para abrir o descargar</div>
+                        </div>
+                    </div>
+                    <i class="bi bi-box-arrow-up-right fs-5 text-danger"></i>
+                </a>
+            </div>
+            {% endif %}
+
+            {% if object_list.documento %}
+            <div class="col-md-6">
+                <a href="{{ object_list.get_documento }}" target="_blank" class="attachment-glass-card">
+                    <div class="d-flex align-items-center gap-3">
+                        <span class="attachment-icon"><i class="bi bi-file-earmark-pdf-fill"></i></span>
+                        <div>
+                            <div class="fw-bold">Documento / Factura de Respaldo</div>
+                            <div class="small text-muted">Click para abrir o descargar</div>
+                        </div>
+                    </div>
+                    <i class="bi bi-box-arrow-up-right fs-5 text-danger"></i>
+                </a>
+            </div>
+            {% endif %}
+        </div>
+        {% else %}
+        <div class="text-center text-muted py-3 small">
+            <i class="bi bi-file-earmark-x fs-4 d-block mb-1 opacity-50"></i>
+            Este egreso no tiene comprobantes adjuntos cargados.
         </div>
         {% endif %}
-        <div class="col">
-            <button onclick="window.history.back()" type="button" class="btn_cancel">Atras</button>
-
-        </div>
-        
-        
     </div>
 
-</div>
+    <!-- ========================================== -->
+    <!-- BARRA DE ACCIONES                          -->
+    <!-- ========================================== -->
+    <div class="contable-actions-bar animate-fade-in">
+        <a href="{% url 'contable:egresos' %}" class="btn-glass-secondary">
+            <i class="bi bi-arrow-left"></i> Volver a Egresos
+        </a>
 
+        <div class="d-flex flex-wrap gap-2">
+            {% if permisos.puede_modificar_registro_egreso %}
+            <a href="{% url 'contable:egresos_update' object_list.id %}" class="btn-glass-primary">
+                <i class="bi bi-pencil-square"></i> Editar Egreso
+            </a>
+            {% endif %}
+        </div>
+    </div>
+</div>
 {% endblock %}

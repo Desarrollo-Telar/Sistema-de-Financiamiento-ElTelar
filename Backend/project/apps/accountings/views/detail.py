@@ -77,10 +77,10 @@ def detail_acreedores(request, id):
     if siguiente_pago is None:
         siguiente_pago = PaymentPlan.objects.filter(acreedor=object_list).order_by('-id').first()
     
-    saldo_actual = siguiente_pago.saldo_pendiente + siguiente_pago.mora + siguiente_pago.interest
-
-    object_list.saldo_actual = saldo_actual
-    object_list.save()
+    if siguiente_pago is not None:
+        saldo_actual = siguiente_pago.saldo_pendiente + siguiente_pago.mora + siguiente_pago.interest
+        object_list.saldo_actual = saldo_actual
+        object_list.save()
     
 
     context = {

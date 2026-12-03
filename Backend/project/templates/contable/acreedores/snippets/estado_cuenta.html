@@ -1,89 +1,64 @@
 {% load static %}
 
-
-<div class="row" style="margin-top: 1rem;">
-    <div class="col-12 ">
-        <div class="table-responsive">
-            <table class="table table-hover">
-                <thead>
-                    <tr>
-                        <th scope="col">#</th>
-                        <th scope="col">Fecha de Emision</th>
-                        <th scope="col">No. Referencia</th>
-                        <th scope="col">Descripcion</th>
-                        <th scope="col">Monto Pagado</th>
-
-                        <th scope="col">Mora Pagado</th>
-                        <th scope="col">Interes Pagado</th>
-                        <th scope="col">Aporte a Capital</th>
-                        <th scope="col">Saldo Capital Pendiente</th>
-                        <th scope="col"></th>
-
-
-
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for cuenta_estado in estado_cuenta %}
-
-                    <tr>
-                        <td>{{ forloop.counter }}</td>
-
+<div class="table-glass-wrapper mt-2">
+    <div class="table-responsive">
+        <table class="table table-glass align-middle">
+            <thead>
+                <tr>
+                    <th scope="col">#</th>
+                    <th scope="col">Fecha de Emisión</th>
+                    <th scope="col">No. Referencia</th>
+                    <th scope="col">Descripción</th>
+                    <th scope="col" class="text-end">Monto Pagado</th>
+                    <th scope="col" class="text-end">Mora Pagada</th>
+                    <th scope="col" class="text-end">Interés Pagado</th>
+                    <th scope="col" class="text-end">Aporte a Capital</th>
+                    <th scope="col" class="text-end">Saldo Capital Pendiente</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for cuenta_estado in estado_cuenta %}
+                <tr>
+                    <td class="text-muted fw-semibold">{{ forloop.counter }}</td>
+                    <td>
                         {% if cuenta_estado.payment %}
-                        <td>{{cuenta_estado.payment.fecha_emision.date}}</td>
-                        {%else%}
-                        <td>{{cuenta_estado.issue_date}}</td>
+                            {{ cuenta_estado.payment.fecha_emision.date }}
+                        {% else %}
+                            {{ cuenta_estado.issue_date }}
                         {% endif %}
-                        <td scope="row">
-
-                            <a href="{% url 'financings:clasificar' cuenta_estado.numero_referencia %}">
-                                {{cuenta_estado.numero_referencia}}
-                            </a>
-
-                        </td>
-                        <td scope="row">
-                            <p>{{cuenta_estado.description}}</p>
-
-                        </td>
-                        <td scope="row">
-                            Q{{cuenta_estado.Fabono}}
-                        </td>
-
-                        <td scope="row">
-                            Q{{cuenta_estado.Flate_fee_paid}}
-                        </td>
-                        <td scope="row">
-                            Q{{cuenta_estado.Finterest_paid}}
-                        </td>
-                        <td scope="row">
-                            Q{{cuenta_estado.Fcapital_paid}}
-                        </td>
-                        <td scope="row">
-                            Q{{cuenta_estado.Fsaldo_pendiente}}
-                        </td>
-
-
-                    </tr>
-
-                    {% endfor %}
-                    <tr>
-                        <th scope="row" colspan="5" class="text-center">TOTALES</th>
-
-                        <td>Q{{total_moras}}</td>
-                        <td>Q{{total_intereses}}</td>
-                        <td>Q{{total_capitales}}</td>
-                        <td></td>
-                        <td></td>
-
-                    </tr>
-
-
-                </tbody>
-            </table>
-        </div>
+                    </td>
+                    <td>
+                        <a href="{% url 'financings:clasificar' cuenta_estado.numero_referencia %}" class="fw-bold text-danger text-decoration-none font-monospace">
+                            {{ cuenta_estado.numero_referencia }}
+                        </a>
+                    </td>
+                    <td>{{ cuenta_estado.description|default:"---" }}</td>
+                    <td class="text-end fw-semibold">Q {{ cuenta_estado.Fabono }}</td>
+                    <td class="text-end">Q {{ cuenta_estado.Flate_fee_paid }}</td>
+                    <td class="text-end">Q {{ cuenta_estado.Finterest_paid }}</td>
+                    <td class="text-end text-success fw-semibold">Q {{ cuenta_estado.Fcapital_paid }}</td>
+                    <td class="text-end fw-bold">Q {{ cuenta_estado.Fsaldo_pendiente }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="9" class="text-center text-muted py-4">
+                        <i class="bi bi-inbox fs-3 d-block mb-1 opacity-50"></i>
+                        Aún no existen movimientos registrados en el estado de cuenta.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            {% if estado_cuenta %}
+            <tfoot>
+                <tr class="row-totales">
+                    <th scope="row" colspan="5" class="text-end text-uppercase">Totales Acumulados</th>
+                    <td class="text-end">Q {{ total_moras }}</td>
+                    <td class="text-end">Q {{ total_intereses }}</td>
+                    <td class="text-end">Q {{ total_capitales }}</td>
+                    <td></td>
+                </tr>
+            </tfoot>
+            {% endif %}
+        </table>
     </div>
-
-
-
-
 </div>

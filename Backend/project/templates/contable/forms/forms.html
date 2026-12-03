@@ -1,15 +1,33 @@
 {% load static %}
 
+<div class="row g-3">
+    {% for field in form %}
+        {% with widget_type=field.field.widget.input_type|default:'' %}
+        <div class="{% if field.name == 'observaciones' or field.name == 'descripcion' or widget_type == 'file' %}col-12{% else %}col-md-6{% endif %} contable-field-group" data-field-name="{{ field.name }}">
+            <label class="form-label-custom" for="{{ field.id_for_label }}">
+                {% if widget_type == 'file' %}
+                    <i class="bi bi-paperclip text-danger me-1"></i>
+                {% endif %}
+                {{ field.label }}
+                {% if field.field.required %}<span class="req">*</span>{% endif %}
+            </label>
 
-{% for field in form %}
+            {% if widget_type == 'file' %}
+                <div class="glass-upload-box">
+                    {{ field }}
+                </div>
+            {% else %}
+                {{ field }}
+            {% endif %}
 
-<div class="form-group" style="margin-bottom: 1rem;">
-  {{ field.label_tag }}
-  {{ field }}
-  {% if field.errors %}
-  {{ field.errors }}
-  {% endif %}
+            {% if field.help_text %}
+                <div class="form-text small text-muted mt-1">{{ field.help_text }}</div>
+            {% endif %}
+
+            <div class="field-error-msg {% if field.errors %}visible{% endif %}" data-error-for="{{ field.name }}">
+                {% if field.errors %}{{ field.errors.0 }}{% endif %}
+            </div>
+        </div>
+        {% endwith %}
+    {% endfor %}
 </div>
-
-
-{% endfor %}

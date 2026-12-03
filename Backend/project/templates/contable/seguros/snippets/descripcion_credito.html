@@ -1,84 +1,187 @@
 {% load static %}
-<div class="col-12">
-    <h3>Detalles del Seguro: <span class="fst-italic">{{object_list.codigo_seguro}}</span></h3>
 
-    <div style="margin-top: 1rem;">
-        <nav aria-label="breadcrumb">
-            <ol class="breadcrumb">
+<!-- Encabezado y Breadcrumbs (estilo glass homologado con Detalle de Crédito) -->
+<div class="contable-header-banner" style="color:black">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3" style="color:black">
+        <div>
+            <div class="contable-breadcrumb" style="color:black">
+                <a href="{% url 'contable:modulos_contables' %}" style="color:black"><i class="bi bi-grid-fill me-1"></i>Contabilidad</a>
+                <i class="bi bi-chevron-right small"></i>
+                <a href="{% url 'contable:seguros' %}" style="color:black">Seguros</a>
+                <i class="bi bi-chevron-right small"></i>
+                <span>{{ object_list.codigo_seguro }}</span>
+            </div>
+            <h1 class="contable-header-title" style="color:black">
+                Detalles del Seguro: <span class="fst-italic">{{ object_list.codigo_seguro }}</span>
+            </h1>
+            <p class="contable-header-subtitle" style="color:black">
+                <i class="bi bi-shield-check me-1"></i> <strong>{{ object_list.nombre_acreedor }}</strong>
+                {% if object_list.sucursal %}
+                    &nbsp;|&nbsp; <i class="bi bi-building me-1"></i> Sucursal: <strong>{{ object_list.sucursal.nombre }}</strong>
+                {% endif %}
+            </p>
+        </div>
 
-                <li class="breadcrumb-item"><a href="{% url 'contable:seguros' %}"
-                        style="text-decoration: none;">Seguros</a></li>
-                <li class="breadcrumb-item active" aria-current="page">{{object_list.codigo_seguro}}</li>
-            </ol>
-        </nav>
-
+        <div class="contable-summary-box" style="color:black">
+            <span class="contable-summary-label" style="color:black"><i class="bi bi-wallet2 me-1"></i> Saldo Actual</span>
+            <span class="contable-summary-value" style="color:black">Q {{ object_list.formato_saldo_actual }}</span>
+            <span class="contable-summary-sub" id="ultima_cuota" style="color:black">
+                {% if siguiente_pago %}Al {{ siguiente_pago.mostrar_fecha_limite }}{% else %}Sin cuota activa{% endif %}
+            </span>
+        </div>
     </div>
 </div>
-<hr>
-<div class="col" style="margin-top: 1rem;">
-    <div class="row">
-        <div class="col">
-            <p style="font-weight: bolder;">NOMBRE: <span class="fw-light">{{object_list.nombre_acreedor}}</span>
+
+<!-- 3 Tarjetas Principales (homologadas con Créditos: Información Básica, Estados, Fechas y Montos) -->
+<div class="row g-3 mb-4 animate-fade-in">
+    <!-- Tarjeta 1: Información Básica -->
+    <div class="col-md-4">
+        <div class="credit-like-card">
+            <h5 class="credit-like-card-title">
+                <span class="section-icon-badge badge-sky"><i class="bi bi-info-circle-fill"></i></span>
+                Información Básica
+            </h5>
+            <p class="credit-like-row">
+                <strong>Nombre / Póliza:</strong>
+                <span>{{ object_list.nombre_acreedor }}</span>
             </p>
-            <p style="font-weight: bolder;">INFORMACION ACERCA DEL SEGURO: <span
-                class="fw-light">{{object_list.observaciones}}</span>
-
-
+            <p class="credit-like-row">
+                <strong>Código:</strong>
+                <span class="font-monospace">{{ object_list.codigo_seguro }}</span>
+            </p>
+            <p class="credit-like-row">
+                <strong>Forma de Pago:</strong>
+                <span>{{ object_list.forma_de_pago }}</span>
+            </p>
+            {% if object_list.credito %}
+            <p class="credit-like-row">
+                <strong>Crédito Asociado:</strong>
+                <span>{{ object_list.credito }}</span>
+            </p>
+            {% endif %}
+            {% if object_list.sucursal %}
+            <p class="credit-like-row">
+                <strong>Sucursal:</strong>
+                <span>{{ object_list.sucursal }}</span>
+            </p>
+            {% endif %}
+            {% if object_list.numero_referencia %}
+            <p class="credit-like-row">
+                <strong>No. Referencia:</strong>
+                <span class="font-monospace">{{ object_list.numero_referencia }}</span>
+            </p>
+            {% endif %}
+            {% if object_list.observaciones %}
+            <p class="credit-like-row">
+                <strong>Observaciones:</strong>
+                <span class="text-muted">{{ object_list.observaciones }}</span>
+            </p>
+            {% endif %}
+            {% if object_list.boleta %}
+            <div class="mt-2 pt-2 border-top">
+                <a href="{{ object_list.get_boleta }}" target="_blank" class="small fw-bold text-primary text-decoration-none">
+                    <i class="bi bi-file-earmark-text-fill me-1"></i> Ver Boleta / Póliza <i class="bi bi-box-arrow-up-right"></i>
+                </a>
+            </div>
+            {% endif %}
         </div>
-        {% if object_list.credito %}
-        <div class="col">
-            <p style="font-weight: bolder;">CREDITO: <span class="fw-light">{{object_list.credito}}</span>
+    </div>
+
+    <!-- Tarjeta 2: Estados -->
+    <div class="col-md-4">
+        <div class="credit-like-card">
+            <h5 class="credit-like-card-title">
+                <span class="section-icon-badge badge-amber"><i class="bi bi-bar-chart-line-fill"></i></span>
+                Estados
+            </h5>
+            <div class="credit-like-row d-flex justify-content-between align-items-center flex-wrap gap-1">
+                <strong>Estado del Seguro:</strong>
+                <span class="status-pill {% if object_list.is_paid_off %}status-neutral{% else %}status-success{% endif %}">
+                    {{ object_list.formato_credito_cancelado }}
+                </span>
+            </div>
+            <div class="credit-like-row d-flex justify-content-between align-items-center flex-wrap gap-1">
+                <strong>Estado por Aportación:</strong>
+                <span class="status-pill {% if object_list.estado_aportacion %}status-success{% elif object_list.estado_aportacion is None %}status-neutral{% else %}status-danger{% endif %}">
+                    {{ object_list.formato_estado_aportacion }}
+                </span>
+            </div>
+            <div class="credit-like-row d-flex justify-content-between align-items-center flex-wrap gap-1">
+                <strong>Estado por Fechas:</strong>
+                <span class="status-pill {% if object_list.estados_fechas %}status-success{% else %}status-danger{% endif %}">
+                    {{ object_list.formato_estado_fecha }}
+                </span>
+            </div>
+            {% if object_list.fecha_cancelacion %}
+            <p class="credit-like-row mt-2 pt-2 border-top">
+                <strong>Fecha Cancelación:</strong>
+                <span>{{ object_list.fecha_cancelacion }}</span>
             </p>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Tarjeta 3: Fechas y Montos -->
+    <div class="col-md-4">
+        <div class="credit-like-card">
+            <h5 class="credit-like-card-title">
+                <span class="section-icon-badge badge-emerald"><i class="bi bi-calendar-range-fill"></i></span>
+                Fechas y Montos
+            </h5>
+            <p class="credit-like-row">
+                <strong>Monto Otorgado:</strong>
+                <span class="fw-bold">Q {{ object_list.fmonto }}</span>
+            </p>
+            {% if object_list.excedente and object_list.excedente > 0 %}
+            <p class="credit-like-row">
+                <strong>Saldo Excedente:</strong>
+                <span class="fw-bold text-success">Q {{ object_list.excedente }}</span>
+            </p>
+            {% else %}
+            <p class="credit-like-row">
+                <strong>Saldo Actual:</strong>
+                <span class="fw-bold text-primary">Q {{ object_list.formato_saldo_actual }}</span>
+                {% if siguiente_pago %}
+                <small class="text-muted d-block">Al {{ siguiente_pago.mostrar_fecha_limite }}</small>
+                {% endif %}
+            </p>
+            {% endif %}
+            <p class="credit-like-row">
+                <strong>Saldo Capital Pendiente:</strong>
+                <span>Q {{ object_list.formato_saldo_pendiente }}</span>
+            </p>
+            <p class="credit-like-row">
+                <strong>Plazo:</strong>
+                <span>{{ object_list.plazo }} MESES</span>
+            </p>
+            <p class="credit-like-row">
+                <strong>Tasa de Interés Mensual:</strong>
+                <span>{{ object_list.ftasa }}%</span>
+            </p>
+        </div>
+    </div>
+</div>
+
+<!-- Fila de Fechas Importantes (igual que en Detalle de Créditos) -->
+<div class="credit-dates-strip animate-fade-in">
+    <div class="row g-3 align-items-center">
+        <div class="col-sm-6 col-md-4">
+            <div class="detail-item-label"><i class="bi bi-calendar-event text-primary"></i> Fecha de Inicio</div>
+            <div class="detail-item-value">{{ object_list.fecha_inicio }}</div>
+        </div>
+        <div class="col-sm-6 col-md-4">
+            <div class="detail-item-label"><i class="bi bi-calendar-check text-primary"></i> Fecha de Vencimiento</div>
+            <div class="detail-item-value">{{ object_list.fecha_vencimiento }}</div>
+        </div>
+        <div class="col-sm-6 col-md-4">
+            <div class="detail-item-label"><i class="bi bi-clock-history text-primary"></i> Fecha de Creación</div>
+            <div class="detail-item-value">{{ object_list.creation_date|default:object_list.fecha_registro }}</div>
+        </div>
+        {% if object_list.fecha_entrar_en_mora %}
+        <div class="col-sm-6 col-md-4">
+            <div class="detail-item-label"><i class="bi bi-exclamation-circle text-danger"></i> Fecha de Entrada en Mora</div>
+            <div class="detail-item-value text-danger">{{ object_list.fecha_entrar_en_mora }}</div>
         </div>
         {% endif %}
-        <div class="col" style="font-weight: bolder;">
-            <p>ESTADO DEL CREDITO : <span style="font-weight: lighter;"
-                    class="{% if  object_list.is_paid_off %} inactivo {% endif %} activo">{{object_list.formato_credito_cancelado}}</span>
-            </p>
-            <p>ESTADO POR APORTACION: <span style="font-weight: lighter;"
-                class="{% if object_list.estado_aportacion %} activo {% elif object_list.estado_aportacion is None %} neutro {% else %} inactivo{% endif %} ">{{object_list.formato_estado_aportacion}}</span>
-            </p>
-            <p>ESTADO POR FECHAS: <span style="font-weight: lighter;"
-                    class="{% if not object_list.estados_fechas %} inactivo {% endif %} activo">{{object_list.formato_estado_fecha}}</span>
-            </p>
-        </div>
     </div>
-
-    <div class="row">
-        <hr>
-        <div class="col-6">
-            <p style="font-weight: bolder;">MONTO: <span class="fw-light">Q
-                    {{object_list.fmonto}}</span></p>
-            <p style="font-weight: bolder;">SALDO ACTUAL: <span class="fw-light">Q{{object_list.formato_saldo_actual}}
-                    <span id="ultima_cuota">Al {{siguiente_pago.mostrar_fecha_limite}}</span></span>
-            </p>
-            <p style="font-weight: bolder;">PLAZO: <span class="fw-light">{{object_list.plazo}} MESES</span></p>
-            <p style="font-weight: bolder;">TASA DE INTERES MENSUAL: <span class="fw-light">
-                    {{object_list.ftasa}}%</span>
-            </p>
-
-        </div>
-        <div class="col-6">
-            <p style="font-weight: bolder;">FECHA DE INICIO: <span class="fw-light">{{object_list.fecha_inicio}}</span>
-            </p>
-            <p style="font-weight: bolder;">FECHA DE VENCIMIENTO: <span
-                    class="fw-light">{{object_list.fecha_vencimiento}}</span>
-            </p>
-            <p style="font-weight: bolder;">FECHA DE CREACION DEL CREDITO: <span
-                    class="fw-light">{{object_list.fecha_registro}}</span>
-            </p>
-
-        </div>
-
-
-    </div>
-
-
-
-
-
-
-
-
-
 </div>

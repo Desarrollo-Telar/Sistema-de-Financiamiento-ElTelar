@@ -1,32 +1,27 @@
 {% extends 'base.html' %}
 {% load static %}
+
+{% block css %}
+<link rel="stylesheet" href="{% static 'css/contable/contable_glass.css' %}">
+{% endblock %}
+
 {% block content %}
-<div class="row box">
-    <input type="hidden" id="credit_id" value="{{object_list.id}}">
-    <div class="row">
-        {% include 'contable/seguros/snippets/descripcion_credito.html' %}
+<div class="contable-wrapper">
+    <input type="hidden" id="credit_id" value="{{ object_list.id }}">
 
+    <!-- Encabezado, 3 tarjetas principales y fila de fechas (estructura homologada con Créditos) -->
+    {% include 'contable/seguros/snippets/descripcion_credito.html' %}
 
-    </div>
-
-    <div class="row" style="margin-top: 2rem;">
-        <hr>
+    <!-- Pestañas: Estado de Cuenta, Plan de Pagos, Historial -->
+    <div class="glass-panel animate-fade-in">
         {% include 'contable/seguros/snippets/menus_detalle_credito.html' %}
     </div>
-    <div class="row" style="margin-top: 2rem;">
-        <hr>
-        {% include 'contable/seguros/snippets/botones_detalle_credito.html' %}
-    </div>
 
-
-
-
+    <!-- Botones de acción inferiores (igual que en Detalle de Créditos) -->
+    {% include 'contable/seguros/snippets/botones_detalle_credito.html' %}
 </div>
 {% endblock %}
 
-
 {% block js %}
 <script type="module" src="{% static 'js/contable/detail_seguro.js' %}"></script>
-<script src="https://unpkg.com/axios/dist/axios.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
 {% endblock %}

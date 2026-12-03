@@ -3,25 +3,131 @@
 
 {% block css %}
 <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+<link rel="stylesheet" href="{% static 'css/contable/contable_glass.css' %}">
 {% endblock %}
 
 {% block content %}
-<form method="POST" enctype="multipart/form-data" class="box">
-    {% csrf_token %}
-    {% include 'contable/forms/forms.html' %}
-    <div class="d-flex">
-        <button type="submit" class="btn_guardar" id="btn_registro">Crear Registro</button>
-        <button onclick="window.history.back()" type="button" class="btn_cancel">Cancelar</button>
+<div class="contable-wrapper">
 
+    <!-- ========================================== -->
+    <!-- HEADER BANNER GLASSMORFISMO                -->
+    <!-- ========================================== -->
+    <div class="contable-header-banner {{ banner_theme|default:'' }}">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <span class="badge bg-white text-dark fw-bold px-3 py-1 mb-2 rounded-pill" style="font-size: 0.74rem; letter-spacing: 0.05em;">
+                    <i class="bi bi-journal-check text-danger me-1"></i> {{ modulo_badge|default:"MÓDULO CONTABLE" }}
+                </span>
+                <h1 class="contable-header-title">{{ title|default:"Registro Contable" }}</h1>
+                <p class="contable-header-subtitle">
+                    {% if sucursal %}
+                        <i class="bi bi-building me-1"></i> Sucursal: <strong>{{ sucursal.nombre }}</strong> &nbsp;|&nbsp;
+                    {% endif %}
+                    <i class="bi bi-person-circle me-1"></i> {{ request.user.get_full_name|default:request.user.username }}
+                    {% if modulo_subtitulo %}
+                        <br><span class="opacity-75 small">{{ modulo_subtitulo }}</span>
+                    {% endif %}
+                </p>
+            </div>
+
+            <div class="contable-summary-box" id="contable_summary_box">
+                <span class="contable-summary-label">
+                    <i class="bi bi-cash-coin me-1"></i> Monto del Registro
+                </span>
+                <span class="contable-summary-value" id="contable_resumen_monto">Q 0.00</span>
+                <span class="contable-summary-sub">
+                    {% if es_edicion %}Modo Edición{% else %}Nuevo Registro{% endif %}
+                </span>
+            </div>
+        </div>
     </div>
 
+    <!-- ========================================== -->
+    <!-- BANNER DE ERRORES                          -->
+    <!-- ========================================== -->
+    <div id="contable_alert_banner" class="glass-alert-error animate-fade-in" style="{% if not form.errors %}display: none;{% endif %}">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+            <div>
+                <div class="fw-bold d-flex align-items-center gap-2">
+                    <i class="bi bi-exclamation-octagon-fill fs-5"></i>
+                    <span id="contable_alert_title">No se pudo completar la operación</span>
+                </div>
+                <ul id="contable_alert_list">
+                    {% for field in form %}
+                        {% for error in field.errors %}
+                            <li><strong>{{ field.label }}:</strong> {{ error }}</li>
+                        {% endfor %}
+                    {% endfor %}
+                    {% for error in form.non_field_errors %}
+                        <li>{{ error }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+            <button type="button" class="btn-close btn-sm" id="btn_cerrar_alerta_contable" aria-label="Cerrar"></button>
+        </div>
+    </div>
 
+    <!-- ========================================== -->
+    <!-- FORMULARIO GLASS                           -->
+    <!-- ========================================== -->
+    <form
+        method="POST"
+        enctype="multipart/form-data"
+        id="frmContableGlass"
+        class="contable-glass-form"
+        data-es-edicion="{% if es_edicion %}true{% else %}false{% endif %}"
+        data-volver-url="{{ volver_url|default:'' }}"
+        novalidate
+    >
+        {% csrf_token %}
 
-</form>
+        <div class="glass-panel animate-fade-in">
+            <div class="section-header">
+                <h2 class="section-title">
+                    <span class="section-icon-badge {% if banner_theme == 'banner-ingreso' %}badge-emerald{% elif banner_theme == 'banner-seguro' %}badge-sky{% endif %}">
+                        <i class="bi bi-ui-checks-grid"></i>
+                    </span>
+                    Datos del Registro
+                </h2>
+                <span class="small text-muted">Los campos marcados con <span class="text-danger fw-bold">*</span> son obligatorios</span>
+            </div>
+
+            {% include 'contable/forms/forms.html' %}
+        </div>
+
+        <div class="contable-actions-bar animate-fade-in">
+            {% if volver_url %}
+                <a href="{{ volver_url }}" class="btn-glass-secondary">
+                    <i class="bi bi-arrow-left"></i> {{ volver_label|default:"Cancelar" }}
+                </a>
+            {% else %}
+                <button onclick="window.history.back()" type="button" class="btn-glass-secondary">
+                    <i class="bi bi-arrow-left"></i> Cancelar
+                </button>
+            {% endif %}
+
+            <div class="d-flex flex-wrap gap-2">
+                {% if not es_edicion %}
+                <button type="reset" class="btn-glass-secondary" id="btn_limpiar_contable">
+                    <i class="bi bi-eraser"></i> Limpiar
+                </button>
+                {% endif %}
+                <button
+                    type="submit"
+                    class="{% if banner_theme == 'banner-ingreso' %}btn-glass-emerald{% else %}btn-glass-primary{% endif %}"
+                    id="btn_registro"
+                >
+                    <i class="bi bi-check-circle-fill"></i>
+                    <span class="btn-label">{{ submit_label|default:"Crear Registro" }}</span>
+                </button>
+            </div>
+        </div>
+    </form>
+</div>
 {% endblock %}
 
 {% block js %}
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script type="module" src="{% static 'js/contable/inicio.js' %}"></script>
-<script type="module" src="{% static 'js/contable/filtros.js' %}"></script>
+<script type="module" src="{% static 'js/contable/contable_form.js' %}"></script>
 {% endblock %}

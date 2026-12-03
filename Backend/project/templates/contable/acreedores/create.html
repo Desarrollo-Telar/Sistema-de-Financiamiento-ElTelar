@@ -1,0 +1,286 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block css %}
+<link rel="stylesheet" href="{% static 'css/contable/contable_glass.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="contable-wrapper">
+
+    <!-- ========================================== -->
+    <!-- HEADER BANNER - ACREEDORES                 -->
+    <!-- ========================================== -->
+    <div class="contable-header-banner">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <div class="contable-breadcrumb">
+                    <a href="{% url 'contable:modulos_contables' %}"><i class="bi bi-grid-fill me-1"></i>Contabilidad</a>
+                    <i class="bi bi-chevron-right small"></i>
+                    <a href="{% url 'contable:acreedores' %}">Acreedores</a>
+                    <i class="bi bi-chevron-right small"></i>
+                    <span>Nuevo Acreedor</span>
+                </div>
+
+                <span class="badge bg-white text-dark fw-bold px-3 py-1 mb-2 rounded-pill" style="font-size: 0.74rem; letter-spacing: 0.05em;">
+                    <i class="bi bi-briefcase-fill text-danger me-1"></i> MÓDULO CONTABLE · ACREEDORES
+                </span>
+                <h1 class="contable-header-title">Registro de Nuevo Acreedor</h1>
+                <p class="contable-header-subtitle">
+                    {% if sucursal %}
+                        <i class="bi bi-building me-1"></i> Sucursal: <strong>{{ sucursal.nombre }}</strong> &nbsp;|&nbsp;
+                    {% endif %}
+                    <i class="bi bi-person-circle me-1"></i> {{ request.user.get_full_name|default:request.user.username }}
+                </p>
+            </div>
+
+            <div class="contable-summary-box" id="contable_summary_box">
+                <span class="contable-summary-label">
+                    <i class="bi bi-cash-coin me-1"></i> Monto Otorgado
+                </span>
+                <span class="contable-summary-value" id="contable_resumen_monto">Q 0.00</span>
+                <span class="contable-summary-sub">Obligación con Acreedor</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- BANNER DE ERRORES                          -->
+    <!-- ========================================== -->
+    <div id="contable_alert_banner" class="glass-alert-error animate-fade-in" style="{% if not form.errors %}display: none;{% endif %}">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+            <div>
+                <div class="fw-bold d-flex align-items-center gap-2">
+                    <i class="bi bi-exclamation-octagon-fill fs-5"></i>
+                    <span id="contable_alert_title">No se pudo registrar el acreedor</span>
+                </div>
+                <ul id="contable_alert_list">
+                    {% for field in form %}
+                        {% for error in field.errors %}
+                            <li><strong>{{ field.label }}:</strong> {{ error }}</li>
+                        {% endfor %}
+                    {% endfor %}
+                    {% for error in form.non_field_errors %}
+                        <li>{{ error }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+            <button type="button" class="btn-close btn-sm" id="btn_cerrar_alerta_contable" aria-label="Cerrar"></button>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- FORMULARIO DEDICADO DE ACREEDORES          -->
+    <!-- ========================================== -->
+    <form
+        method="POST"
+        enctype="multipart/form-data"
+        id="frmContableGlass"
+        class="contable-glass-form"
+        data-es-edicion="false"
+        data-volver-url="{% url 'contable:acreedores' %}"
+        novalidate
+    >
+        {% csrf_token %}
+
+        <!-- PANEL 1: IDENTIFICACIÓN Y CONDICIONES -->
+        <div class="glass-panel animate-fade-in">
+            <div class="section-header">
+                <h2 class="section-title">
+                    <span class="section-icon-badge"><i class="bi bi-person-vcard-fill"></i></span>
+                    Datos del Acreedor y Condiciones Financieras
+                </h2>
+                <span class="small text-muted">Los campos con <span class="text-danger fw-bold">*</span> son obligatorios</span>
+            </div>
+
+            <div class="row g-3">
+                <div class="col-md-8 contable-field-group" data-field-name="nombre_acreedor">
+                    <label class="form-label-custom" for="id_nombre_acreedor">
+                        Nombre del Acreedor <span class="req">*</span>
+                    </label>
+                    <input
+                        type="text"
+                        name="nombre_acreedor"
+                        id="id_nombre_acreedor"
+                        class="form-control glass-input {% if form.nombre_acreedor.errors %}is-invalid{% endif %}"
+                        placeholder="Nombre completo de la persona o entidad acreedora"
+                        value="{{ form.nombre_acreedor.value|default:'' }}"
+                        required
+                    >
+                    <div class="field-error-msg {% if form.nombre_acreedor.errors %}visible{% endif %}" data-error-for="nombre_acreedor">
+                        {{ form.nombre_acreedor.errors.0 }}
+                    </div>
+                </div>
+
+                <div class="col-md-4 contable-field-group" data-field-name="fecha_inicio">
+                    <label class="form-label-custom" for="id_fecha_inicio">
+                        Fecha de Inicio <span class="req">*</span>
+                    </label>
+                    <input
+                        type="date"
+                        name="fecha_inicio"
+                        id="id_fecha_inicio"
+                        class="form-control glass-input {% if form.fecha_inicio.errors %}is-invalid{% endif %}"
+                        value="{% if form.fecha_inicio.value %}{{ form.fecha_inicio.value|date:'Y-m-d'|default:form.fecha_inicio.value }}{% endif %}"
+                        required
+                    >
+                    <div class="field-error-msg {% if form.fecha_inicio.errors %}visible{% endif %}" data-error-for="fecha_inicio">
+                        {{ form.fecha_inicio.errors.0 }}
+                    </div>
+                </div>
+
+                <div class="col-md-4 contable-field-group" data-field-name="monto">
+                    <label class="form-label-custom" for="id_monto">
+                        Monto Otorgado (Q) <span class="req">*</span>
+                    </label>
+                    <div class="input-group">
+                        <span class="input-group-text glass-addon">Q</span>
+                        <input
+                            type="number"
+                            step="0.01"
+                            min="0.01"
+                            name="monto"
+                            id="id_monto"
+                            class="form-control glass-input with-addon {% if form.monto.errors %}is-invalid{% endif %}"
+                            placeholder="0.00"
+                            value="{{ form.monto.value|default:'' }}"
+                            required
+                        >
+                    </div>
+                    <div class="field-error-msg {% if form.monto.errors %}visible{% endif %}" data-error-for="monto">
+                        {{ form.monto.errors.0 }}
+                    </div>
+                </div>
+
+                <div class="col-md-4 contable-field-group" data-field-name="tasa">
+                    <label class="form-label-custom" for="id_tasa">
+                        Tasa de Interés Mensual (%) <span class="req">*</span>
+                    </label>
+                    <div class="input-group">
+                        <input
+                            type="number"
+                            step="any"
+                            min="0"
+                            name="tasa"
+                            id="id_tasa"
+                            class="form-control glass-input {% if form.tasa.errors %}is-invalid{% endif %}"
+                            placeholder="Ej. 2.5"
+                            value="{{ form.tasa.value|default:'' }}"
+                            required
+                        >
+                        <span class="input-group-text bg-white border-start-0 fw-bold text-danger">%</span>
+                    </div>
+                    <div class="field-error-msg {% if form.tasa.errors %}visible{% endif %}" data-error-for="tasa">
+                        {{ form.tasa.errors.0 }}
+                    </div>
+                </div>
+
+                <div class="col-md-4 contable-field-group" data-field-name="plazo">
+                    <label class="form-label-custom" for="id_plazo">
+                        Plazo (Meses) <span class="req">*</span>
+                    </label>
+                    <div class="input-group">
+                        <input
+                            type="number"
+                            min="1"
+                            step="1"
+                            name="plazo"
+                            id="id_plazo"
+                            class="form-control glass-input {% if form.plazo.errors %}is-invalid{% endif %}"
+                            placeholder="Ej. 12"
+                            value="{{ form.plazo.value|default:'' }}"
+                            required
+                        >
+                        <span class="input-group-text bg-white border-start-0 fw-bold text-muted small">MESES</span>
+                    </div>
+                    <div class="field-error-msg {% if form.plazo.errors %}visible{% endif %}" data-error-for="plazo">
+                        {{ form.plazo.errors.0 }}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- PANEL 2: RESPALDO Y OBSERVACIONES -->
+        <div class="glass-panel animate-fade-in">
+            <div class="section-header">
+                <h2 class="section-title">
+                    <span class="section-icon-badge"><i class="bi bi-paperclip"></i></span>
+                    Comprobante Bancario y Observaciones
+                </h2>
+            </div>
+
+            <div class="row g-3">
+                <div class="col-md-5 contable-field-group" data-field-name="numero_referencia">
+                    <label class="form-label-custom" for="id_numero_referencia">
+                        Número de Referencia
+                    </label>
+                    <input
+                        type="text"
+                        name="numero_referencia"
+                        id="id_numero_referencia"
+                        class="form-control glass-input {% if form.numero_referencia.errors %}is-invalid{% endif %}"
+                        placeholder="No. de boleta o depósito (opcional)"
+                        value="{{ form.numero_referencia.value|default:'' }}"
+                    >
+                    <div class="field-error-msg {% if form.numero_referencia.errors %}visible{% endif %}" data-error-for="numero_referencia">
+                        {{ form.numero_referencia.errors.0 }}
+                    </div>
+                </div>
+
+                <div class="col-md-7 contable-field-group" data-field-name="boleta">
+                    <label class="form-label-custom" for="id_boleta">
+                        <i class="bi bi-file-earmark-arrow-up text-danger me-1"></i> Boleta / Comprobante
+                    </label>
+                    <div class="glass-upload-box">
+                        <input
+                            type="file"
+                            name="boleta"
+                            id="id_boleta"
+                            class="form-control glass-input"
+                            accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,image/*"
+                        >
+                    </div>
+                    <div class="field-error-msg {% if form.boleta.errors %}visible{% endif %}" data-error-for="boleta">
+                        {{ form.boleta.errors.0 }}
+                    </div>
+                </div>
+
+                <div class="col-12 contable-field-group" data-field-name="observaciones">
+                    <label class="form-label-custom" for="id_observaciones">Observaciones</label>
+                    <textarea
+                        name="observaciones"
+                        id="id_observaciones"
+                        rows="3"
+                        class="form-control glass-input {% if form.observaciones.errors %}is-invalid{% endif %}"
+                        placeholder="Condiciones especiales, notas del acuerdo o comentarios..."
+                    >{{ form.observaciones.value|default:'' }}</textarea>
+                    <div class="field-error-msg {% if form.observaciones.errors %}visible{% endif %}" data-error-for="observaciones">
+                        {{ form.observaciones.errors.0 }}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- BARRA DE ACCIONES -->
+        <div class="contable-actions-bar animate-fade-in">
+            <a href="{% url 'contable:acreedores' %}" class="btn-glass-secondary">
+                <i class="bi bi-arrow-left"></i> Volver a Acreedores
+            </a>
+
+            <div class="d-flex flex-wrap gap-2">
+                <button type="reset" class="btn-glass-secondary">
+                    <i class="bi bi-eraser"></i> Limpiar
+                </button>
+                <button type="submit" class="btn-glass-primary" id="btn_registro">
+                    <i class="bi bi-check-circle-fill"></i>
+                    <span class="btn-label">Registrar Acreedor</span>
+                </button>
+            </div>
+        </div>
+    </form>
+</div>
+{% endblock %}
+
+{% block js %}
+<script type="module" src="{% static 'js/contable/contable_form.js' %}"></script>
+{% endblock %}

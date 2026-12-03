@@ -1,0 +1,882 @@
+/* ==========================================================================
+   MÓDULO CONTABLE - GLASSMORPHISM DESIGN SYSTEM
+   Sistema de Financiamiento El Telar S.A.
+   Aplica a: Registros, Ediciones, Boletas y Detalles
+   (Acreedores, Seguros, Ingresos y Egresos)
+   ========================================================================== */
+
+:root {
+    --brand-red-deep: #660708;
+    --brand-red-dark: #A4161A;
+    --brand-red-mid: #BA181B;
+    --brand-red-light: #E5383B;
+    --brand-red-soft: rgba(186, 24, 27, 0.08);
+
+    --emerald-700: #047857;
+    --emerald-600: #059669;
+    --emerald-soft: rgba(16, 185, 129, 0.12);
+
+    --amber-600: #d97706;
+    --amber-soft: rgba(217, 119, 6, 0.13);
+
+    --sky-600: #0284c7;
+    --sky-soft: rgba(2, 132, 199, 0.11);
+
+    --slate-700: #334155;
+    --text-primary: #1e293b;
+    --text-secondary: #64748b;
+    --text-muted: #94a3b8;
+
+    --glass-bg: rgba(255, 255, 255, 0.84);
+    --glass-bg-subtle: rgba(255, 255, 255, 0.68);
+    --glass-bg-input: rgba(255, 255, 255, 0.94);
+    --glass-border: rgba(255, 255, 255, 0.92);
+    --glass-border-card: rgba(226, 232, 240, 0.82);
+    --glass-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.05), 0 4px 12px rgba(164, 22, 26, 0.04);
+    --glass-shadow-hover: 0 16px 40px -5px rgba(0, 0, 0, 0.09), 0 8px 16px rgba(164, 22, 26, 0.06);
+
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+    --radius-xl: 20px;
+}
+
+/* Contenedor principal */
+.contable-wrapper {
+    max-width: 1220px;
+    margin: 0 auto;
+    padding-bottom: 4rem;
+    font-family: 'Quicksand', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    color: var(--text-primary);
+}
+
+/* ==========================================================================
+   HEADER BANNERS
+   ========================================================================== */
+.contable-header-banner {
+    background: #FFFFFF;
+    color: #0B090A;
+    border: 1px solid #D3D3D3;
+    border-radius: var(--radius-xl);
+    padding: 1.75rem 2rem;
+    margin-bottom: 1.75rem;
+    box-shadow: 0 8px 24px rgba(11, 9, 10, 0.08);
+    position: relative;
+    overflow: hidden;
+}
+
+.contable-header-banner.banner-ingreso {
+    background: linear-gradient(135deg, #064e3b 0%, #047857 55%, #059669 100%);
+    box-shadow: 0 12px 32px rgba(4, 120, 87, 0.24);
+}
+
+.contable-header-banner.banner-seguro {
+    background: linear-gradient(135deg, #1e3a5f 0%, #0369a1 58%, #0284c7 100%);
+    box-shadow: 0 12px 32px rgba(3, 105, 161, 0.24);
+}
+
+.contable-header-banner::after {
+    content: '';
+    position: absolute;
+    top: -45%;
+    right: -8%;
+    width: 340px;
+    height: 340px;
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.16) 0%, transparent 70%);
+    border-radius: 50%;
+    pointer-events: none;
+}
+
+.contable-header-title {
+    font-size: 1.55rem;
+    font-weight: 700;
+    margin-bottom: 0.25rem;
+    letter-spacing: -0.02em;
+    color: #ffffff;
+}
+
+.contable-header-subtitle {
+    font-size: 0.9rem;
+    color: rgba(255, 255, 255, 0.88);
+    margin-bottom: 0;
+}
+
+.contable-breadcrumb {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    font-size: 0.8rem;
+    margin-bottom: 0.5rem;
+    color: rgba(255, 255, 255, 0.8);
+}
+
+.contable-breadcrumb a {
+    color: #ffffff;
+    text-decoration: none;
+    font-weight: 600;
+    opacity: 0.9;
+}
+
+.contable-breadcrumb a:hover {
+    text-decoration: underline;
+    opacity: 1;
+}
+
+.contable-summary-box {
+    background: rgba(255, 255, 255, 0.15);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    border-radius: var(--radius-md);
+    padding: 0.85rem 1.35rem;
+    text-align: right;
+    min-width: 220px;
+    position: relative;
+    z-index: 1;
+}
+
+.contable-summary-label {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: rgba(255, 255, 255, 0.86);
+    display: block;
+    font-weight: 600;
+}
+
+.contable-summary-value {
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: #ffffff;
+    display: block;
+    line-height: 1.25;
+}
+
+.contable-summary-sub {
+    font-size: 0.76rem;
+    color: rgba(255, 255, 255, 0.9);
+    display: block;
+    margin-top: 0.15rem;
+}
+
+/* ==========================================================================
+   GLASS PANELS & CARDS
+   ========================================================================== */
+.glass-panel {
+    background: var(--glass-bg);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow);
+    border-radius: var(--radius-xl);
+    padding: 1.65rem;
+    margin-bottom: 1.5rem;
+    transition: box-shadow 0.25s ease;
+    position: relative;
+}
+
+.glass-panel:hover {
+    box-shadow: var(--glass-shadow-hover);
+}
+
+.section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 1.25rem;
+    padding-bottom: 0.85rem;
+    border-bottom: 1px solid rgba(203, 213, 225, 0.55);
+}
+
+.section-title {
+    font-size: 1.08rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+.section-icon-badge {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: var(--brand-red-soft);
+    color: var(--brand-red-dark);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.05rem;
+    flex-shrink: 0;
+}
+
+.section-icon-badge.badge-emerald {
+    background: var(--emerald-soft);
+    color: var(--emerald-600);
+}
+
+.section-icon-badge.badge-sky {
+    background: var(--sky-soft);
+    color: var(--sky-600);
+}
+
+.section-icon-badge.badge-amber {
+    background: var(--amber-soft);
+    color: var(--amber-600);
+}
+
+/* KPI Cards en Detalle */
+.kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.kpi-glass-card {
+    background: var(--glass-bg);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow);
+    border-radius: var(--radius-lg);
+    padding: 1.2rem 1.3rem;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.kpi-glass-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--glass-shadow-hover);
+}
+
+.kpi-icon {
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.3rem;
+    flex-shrink: 0;
+    background: var(--brand-red-soft);
+    color: var(--brand-red-dark);
+}
+
+.kpi-icon.kpi-emerald {
+    background: var(--emerald-soft);
+    color: var(--emerald-600);
+}
+
+.kpi-icon.kpi-sky {
+    background: var(--sky-soft);
+    color: var(--sky-600);
+}
+
+.kpi-icon.kpi-amber {
+    background: var(--amber-soft);
+    color: var(--amber-600);
+}
+
+.kpi-label {
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-secondary);
+    display: block;
+}
+
+.kpi-value {
+    font-size: 1.22rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    display: block;
+    line-height: 1.2;
+    margin-top: 0.15rem;
+}
+
+.kpi-sub {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    display: block;
+    margin-top: 0.15rem;
+}
+
+/* Bloques de dato (Info Grid en Detalles) */
+.credit-like-card {
+    background: var(--glass-bg);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow);
+    border-radius: var(--radius-lg);
+    padding: 1.35rem 1.4rem;
+    height: 100%;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.credit-like-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--glass-shadow-hover);
+}
+
+.credit-like-card-title {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding-bottom: 0.7rem;
+    margin-bottom: 0.9rem;
+    border-bottom: 1px solid rgba(203, 213, 225, 0.6);
+}
+
+.credit-like-row {
+    margin-bottom: 0.6rem;
+    font-size: 0.89rem;
+    line-height: 1.45;
+}
+
+.credit-like-row:last-child {
+    margin-bottom: 0;
+}
+
+.credit-like-row strong {
+    font-size: 0.78rem;
+    letter-spacing: 0.03em;
+    color: #475569;
+    text-transform: uppercase;
+    margin-right: 0.35rem;
+}
+
+.credit-dates-strip {
+    background: var(--glass-bg-subtle);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow);
+    border-radius: var(--radius-lg);
+    padding: 1rem 1.35rem;
+    margin-bottom: 1.5rem;
+}
+
+.detail-item-card {
+    background: var(--glass-bg-subtle);
+    border: 1px solid var(--glass-border-card);
+    border-radius: var(--radius-md);
+    padding: 0.9rem 1.1rem;
+    height: 100%;
+    transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.detail-item-card:hover {
+    background: rgba(255, 255, 255, 0.9);
+    border-color: rgba(186, 24, 27, 0.22);
+}
+
+.detail-item-label {
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-secondary);
+    margin-bottom: 0.25rem;
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.detail-item-value {
+    font-size: 0.98rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    word-break: break-word;
+}
+
+.detail-note-box {
+    background: rgba(248, 250, 252, 0.85);
+    border: 1px solid rgba(203, 213, 225, 0.75);
+    border-left: 4px solid var(--brand-red-mid);
+    border-radius: var(--radius-md);
+    padding: 1rem 1.15rem;
+    font-size: 0.93rem;
+    color: var(--text-primary);
+    white-space: pre-line;
+    line-height: 1.55;
+}
+
+.detail-note-box.note-emerald {
+    border-left-color: var(--emerald-600);
+}
+
+/* ==========================================================================
+   STATUS PILLS
+   ========================================================================== */
+.status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.32rem 0.8rem;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+}
+
+.status-pill.status-success {
+    background: var(--emerald-soft);
+    color: var(--emerald-700);
+    border: 1px solid rgba(5, 150, 105, 0.28);
+}
+
+.status-pill.status-danger {
+    background: rgba(220, 38, 38, 0.12);
+    color: #b91c1c;
+    border: 1px solid rgba(220, 38, 38, 0.28);
+}
+
+.status-pill.status-warning {
+    background: var(--amber-soft);
+    color: #b45309;
+    border: 1px solid rgba(217, 119, 6, 0.28);
+}
+
+.status-pill.status-neutral {
+    background: rgba(100, 116, 139, 0.12);
+    color: #475569;
+    border: 1px solid rgba(100, 116, 139, 0.25);
+}
+
+.status-pill.status-info {
+    background: var(--sky-soft);
+    color: #0369a1;
+    border: 1px solid rgba(2, 132, 199, 0.28);
+}
+
+/* Tarjeta de archivo adjunto en Detalle */
+.attachment-glass-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    background: rgba(255, 255, 255, 0.82);
+    border: 1.5px solid rgba(203, 213, 225, 0.85);
+    border-radius: var(--radius-md);
+    padding: 1rem 1.2rem;
+    text-decoration: none;
+    color: var(--text-primary);
+    transition: all 0.22s ease;
+}
+
+.attachment-glass-card:hover {
+    border-color: var(--brand-red-mid);
+    background: #ffffff;
+    transform: translateY(-2px);
+    box-shadow: 0 8px 18px rgba(164, 22, 26, 0.08);
+    color: var(--brand-red-dark);
+}
+
+.attachment-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 11px;
+    background: var(--brand-red-soft);
+    color: var(--brand-red-dark);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.25rem;
+    flex-shrink: 0;
+}
+
+/* ==========================================================================
+   TABS Y TABLAS GLASS (ACREEDORES / SEGUROS)
+   ========================================================================== */
+.glass-nav-tabs {
+    border-bottom: 1.5px solid rgba(203, 213, 225, 0.65);
+    gap: 0.5rem;
+    margin-bottom: 1.25rem;
+}
+
+.glass-nav-tabs .nav-link {
+    border: 1px solid transparent;
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
+    color: var(--text-secondary);
+    font-weight: 700;
+    font-size: 0.9rem;
+    padding: 0.7rem 1.2rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    background: transparent;
+    transition: all 0.2s ease;
+}
+
+.glass-nav-tabs .nav-link:hover {
+    color: var(--brand-red-dark);
+    background: rgba(186, 24, 27, 0.05);
+}
+
+.glass-nav-tabs .nav-link.active {
+    color: var(--brand-red-dark);
+    background: rgba(255, 255, 255, 0.95);
+    border-color: rgba(203, 213, 225, 0.75) rgba(203, 213, 225, 0.75) #ffffff;
+    box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.03);
+}
+
+.table-glass-wrapper {
+    background: rgba(255, 255, 255, 0.75);
+    border: 1px solid rgba(226, 232, 240, 0.85);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+}
+
+.table-glass {
+    margin-bottom: 0;
+    font-size: 0.88rem;
+}
+
+.table-glass thead th {
+    background: rgba(248, 250, 252, 0.95);
+    color: #334155;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 0.85rem 0.9rem;
+    border-bottom: 1.5px solid rgba(203, 213, 225, 0.85);
+    white-space: nowrap;
+}
+
+.table-glass tbody td {
+    padding: 0.8rem 0.9rem;
+    vertical-align: middle;
+    border-bottom: 1px solid rgba(226, 232, 240, 0.65);
+    color: var(--text-primary);
+}
+
+.table-glass tbody tr:hover {
+    background: rgba(186, 24, 27, 0.035);
+}
+
+.table-glass tfoot td,
+.table-glass tfoot th,
+.table-glass tr.row-totales th,
+.table-glass tr.row-totales td {
+    background: rgba(164, 22, 26, 0.06);
+    font-weight: 700;
+    color: var(--brand-red-deep);
+    border-top: 2px solid rgba(164, 22, 26, 0.2);
+}
+
+/* ==========================================================================
+   FORMULARIOS GLASS (GENÉRICO Y EGRESOS)
+   ========================================================================== */
+.form-label-custom {
+    font-size: 0.83rem;
+    font-weight: 700;
+    color: #334155;
+    margin-bottom: 0.4rem;
+    display: block;
+}
+
+.form-label-custom .req {
+    color: var(--brand-red-mid);
+    font-weight: 800;
+}
+
+.glass-input,
+.glass-select,
+.contable-glass-form input.form-control,
+.contable-glass-form select.form-control,
+.contable-glass-form select.form-select,
+.contable-glass-form textarea.form-control {
+    background: var(--glass-bg-input) !important;
+    border: 1.5px solid rgba(203, 213, 225, 0.85) !important;
+    border-radius: var(--radius-md) !important;
+    padding: 0.62rem 0.9rem !important;
+    font-size: 0.92rem !important;
+    color: var(--text-primary) !important;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease !important;
+}
+
+.glass-input:focus,
+.glass-select:focus,
+.contable-glass-form input.form-control:focus,
+.contable-glass-form select.form-control:focus,
+.contable-glass-form select.form-select:focus,
+.contable-glass-form textarea.form-control:focus {
+    background: #ffffff !important;
+    border-color: var(--brand-red-mid) !important;
+    box-shadow: 0 0 0 4px rgba(186, 24, 27, 0.12) !important;
+    outline: none !important;
+}
+
+.glass-input.is-invalid,
+.glass-select.is-invalid,
+.contable-glass-form .is-invalid {
+    border-color: #dc2626 !important;
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14) !important;
+}
+
+/* Select2 Glass Integration */
+.contable-glass-form .select2-container--default .select2-selection--single {
+    height: 44px !important;
+    background: var(--glass-bg-input) !important;
+    border: 1.5px solid rgba(203, 213, 225, 0.85) !important;
+    border-radius: var(--radius-md) !important;
+    display: flex !important;
+    align-items: center !important;
+    padding: 0 0.5rem !important;
+}
+
+.contable-glass-form .select2-container--default .select2-selection--single .select2-selection__arrow {
+    height: 42px !important;
+    right: 8px !important;
+}
+
+.input-group .glass-addon {
+    background: rgba(248, 250, 252, 0.95);
+    border: 1.5px solid rgba(203, 213, 225, 0.85);
+    border-right: none;
+    border-radius: var(--radius-md) 0 0 var(--radius-md);
+    font-weight: 700;
+    color: var(--brand-red-dark);
+    padding: 0 0.9rem;
+}
+
+.input-group .glass-input.with-addon {
+    border-top-left-radius: 0 !important;
+    border-bottom-left-radius: 0 !important;
+}
+
+.field-error-msg {
+    display: none;
+    font-size: 0.79rem;
+    font-weight: 600;
+    color: #dc2626;
+    margin-top: 0.35rem;
+}
+
+.field-error-msg.visible {
+    display: block;
+}
+
+.glass-upload-box {
+    background: rgba(255, 255, 255, 0.72);
+    border: 1.5px dashed rgba(148, 163, 184, 0.8);
+    border-radius: var(--radius-md);
+    padding: 0.95rem 1.1rem;
+    transition: all 0.2s ease;
+}
+
+.glass-upload-box:hover {
+    border-color: var(--brand-red-mid);
+    background: rgba(255, 255, 255, 0.92);
+}
+
+.glass-upload-box.has-file {
+    border-style: solid;
+    border-color: rgba(5, 150, 105, 0.5);
+    background: rgba(16, 185, 129, 0.06);
+}
+
+.upload-file-meta {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 0.6rem;
+    padding: 0.45rem 0.75rem;
+    border-radius: var(--radius-sm);
+    background: rgba(255, 255, 255, 0.92);
+    border: 1px solid rgba(5, 150, 105, 0.25);
+    font-size: 0.82rem;
+}
+
+.upload-file-meta.visible {
+    display: flex;
+}
+
+.glass-alert-error {
+    background: rgba(254, 242, 242, 0.93);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(220, 38, 38, 0.35);
+    border-left: 5px solid #dc2626;
+    border-radius: var(--radius-lg);
+    padding: 1rem 1.25rem;
+    margin-bottom: 1.5rem;
+    color: #991b1b;
+    box-shadow: 0 8px 20px rgba(220, 38, 38, 0.08);
+}
+
+.glass-alert-error ul {
+    margin: 0.45rem 0 0 1.1rem;
+    padding: 0;
+    font-size: 0.88rem;
+}
+
+/* ==========================================================================
+   BARRAS DE ACCIÓN Y BOTONES GLASS
+   ========================================================================== */
+.contable-actions-bar {
+    background: rgba(255, 255, 255, 0.86);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow);
+    border-radius: var(--radius-xl);
+    padding: 1.1rem 1.5rem;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+}
+
+.btn-glass-primary {
+    background: linear-gradient(135deg, #A4161A 0%, #BA181B 100%);
+    color: #ffffff;
+    border: none;
+    border-radius: var(--radius-md);
+    padding: 0.68rem 1.55rem;
+    font-weight: 700;
+    font-size: 0.92rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.48rem;
+    text-decoration: none;
+    box-shadow: 0 8px 20px rgba(164, 22, 26, 0.26);
+    transition: all 0.22s ease;
+    cursor: pointer;
+}
+
+.btn-glass-primary:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 12px 24px rgba(164, 22, 26, 0.35);
+    color: #ffffff;
+}
+
+.btn-glass-primary:disabled {
+    opacity: 0.72;
+    cursor: not-allowed;
+}
+
+.btn-glass-emerald {
+    background: linear-gradient(135deg, #047857 0%, #059669 100%);
+    color: #ffffff;
+    border: none;
+    border-radius: var(--radius-md);
+    padding: 0.68rem 1.55rem;
+    font-weight: 700;
+    font-size: 0.92rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.48rem;
+    text-decoration: none;
+    box-shadow: 0 8px 20px rgba(5, 150, 105, 0.25);
+    transition: all 0.22s ease;
+    cursor: pointer;
+}
+
+.btn-glass-emerald:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 12px 24px rgba(5, 150, 105, 0.34);
+    color: #ffffff;
+}
+
+.btn-glass-secondary {
+    background: rgba(255, 255, 255, 0.9);
+    color: var(--text-primary);
+    border: 1.5px solid rgba(203, 213, 225, 0.9);
+    border-radius: var(--radius-md);
+    padding: 0.64rem 1.2rem;
+    font-weight: 700;
+    font-size: 0.89rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    text-decoration: none;
+    transition: all 0.2s ease;
+    cursor: pointer;
+}
+
+.btn-glass-secondary:hover {
+    background: #ffffff;
+    border-color: var(--brand-red-mid);
+    color: var(--brand-red-dark);
+}
+
+.btn-glass-accent {
+    background: rgba(186, 24, 27, 0.08);
+    color: var(--brand-red-dark);
+    border: 1.5px solid rgba(186, 24, 27, 0.22);
+    border-radius: var(--radius-md);
+    padding: 0.64rem 1.2rem;
+    font-weight: 700;
+    font-size: 0.89rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    text-decoration: none;
+    transition: all 0.2s ease;
+    cursor: pointer;
+}
+
+.btn-glass-accent:hover {
+    background: var(--brand-red-mid);
+    border-color: var(--brand-red-mid);
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+
+.animate-fade-in {
+    animation: contableFadeIn 0.28s ease-out;
+}
+
+@keyframes contableFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@media (max-width: 767.98px) {
+    .contable-header-banner {
+        padding: 1.35rem;
+    }
+    .contable-summary-box {
+        width: 100%;
+        text-align: left;
+    }
+    .glass-panel {
+        padding: 1.25rem;
+    }
+    .contable-actions-bar {
+        flex-direction: column-reverse;
+        align-items: stretch;
+    }
+    .contable-actions-bar .d-flex {
+        width: 100%;
+    }
+    .contable-actions-bar .btn-glass-primary,
+    .contable-actions-bar .btn-glass-emerald,
+    .contable-actions-bar .btn-glass-secondary,
+    .contable-actions-bar .btn-glass-accent {
+        flex: 1;
+        justify-content: center;
+    }
+}
