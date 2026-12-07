@@ -14,7 +14,7 @@ from decimal import Decimal, InvalidOperation
 class Invoice(models.Model):
     issue_date = models.DateField(default=timezone.now)
     numero_factura = models.IntegerField("Numero de Factura")
-    recibo_id = models.ForeignKey(Recibo, on_delete=models.CASCADE, verbose_name="Recibo")
+    recibo_id = models.ForeignKey(Recibo, on_delete=models.CASCADE, verbose_name="Recibo", null=True, blank=True)
     numero_autorizacion = models.CharField(verbose_name="Número de Autorizacion", max_length=150, blank=True, null=True)
     nit_receptor = models.CharField(verbose_name='NIT RECEPTOR', max_length=150, blank=True, null=True)
     nombre_receptor = models.CharField(verbose_name="Nombre Receptor", max_length=150, blank=True, null=True)
@@ -35,8 +35,6 @@ class Invoice(models.Model):
         customer = self._get_customer()
         if customer:
             self.nombre_receptor = customer.get_full_name()
-        else:
-            self.nombre_receptor = None
         return self.nombre_receptor
     
     def _set_correo_receptor(self):

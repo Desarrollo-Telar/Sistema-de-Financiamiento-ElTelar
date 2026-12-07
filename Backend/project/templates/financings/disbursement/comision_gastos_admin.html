@@ -1,0 +1,347 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block css %}
+<link rel="stylesheet" href="{% static 'css/contable/contable_glass.css' %}">
+<style>
+    .readonly-pill-input {
+        background: #f1f5f9 !important;
+        color: #334155 !important;
+        font-weight: 700;
+        cursor: not-allowed;
+    }
+    .saldo-negativo {
+        color: #dc2626 !important;
+    }
+    .saldo-positivo {
+        color: var(--emerald-700) !important;
+    }
+    .nit-cf-warning {
+        display: none;
+        background: rgba(254, 243, 199, 0.85);
+        border: 1px solid rgba(217, 119, 6, 0.35);
+        border-left: 4px solid #d97706;
+        border-radius: 10px;
+        padding: 0.65rem 0.9rem;
+        font-size: 0.82rem;
+        color: #92400e;
+        margin-top: 0.75rem;
+    }
+    .nit-cf-warning.visible {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="contable-wrapper">
+
+    <!-- ========================================== -->
+    <!-- HEADER BANNER (BLANCO SÓLIDO)              -->
+    <!-- ========================================== -->
+    <div class="contable-header-banner">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <div class="contable-breadcrumb">
+                    <a href="{% url 'financings:list_credit' %}">Créditos</a>
+                    <span>/</span>
+                    <a href="{{ detail_credit_url }}">{{ credito.codigo_credito|default:credito.id }}</a>
+                    <span>/</span>
+                    <span>Comisión de Gastos Administrativos</span>
+                </div>
+                <span class="badge bg-white text-dark fw-bold px-3 py-1 mb-2 rounded-pill" style="font-size: 0.74rem; letter-spacing: 0.05em;">
+                    <i class="bi bi-receipt-cutoff text-danger me-1"></i> DESEMBOLSOS · FACTURACIÓN FEL
+                </span>
+                <h1 class="contable-header-title">Comisión de Gastos Administrativos</h1>
+                <p class="contable-header-subtitle">
+                    <i class="bi bi-person-badge me-1"></i> Cliente: <strong>{{ cliente.get_full_name }}</strong>
+                    &nbsp;|&nbsp;
+                    <i class="bi bi-credit-card-2-front me-1"></i> Crédito: <strong>{{ credito.codigo_credito|default:credito.id }}</strong>
+                    {% if sucursal %}
+                        &nbsp;|&nbsp;
+                        <i class="bi bi-building me-1"></i> Sucursal: <strong>{{ sucursal.nombre }}</strong>
+                    {% endif %}
+                </p>
+            </div>
+
+            <div class="contable-summary-box">
+                <span class="contable-summary-label">
+                    <i class="bi bi-wallet2 me-1"></i> Disponible para Desembolsar
+                </span>
+                <span class="contable-summary-value" id="header_monto_pendiente">Q {{ monto_pendiente_fmt }}</span>
+                <span class="contable-summary-sub">Monto del Crédito: Q {{ monto_credito_fmt }}</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- TARJETAS KPI EN TIEMPO REAL                -->
+    <!-- ========================================== -->
+    <div class="kpi-grid">
+        <div class="kpi-glass-card">
+            <div class="kpi-icon kpi-sky">
+                <i class="bi bi-bank"></i>
+            </div>
+            <div>
+                <span class="kpi-label">Pendiente por Desembolsar</span>
+                <span class="kpi-value">Q {{ monto_pendiente_fmt }}</span>
+                <span class="kpi-sub">Saldo actual antes de comisión</span>
+            </div>
+        </div>
+
+        <div class="kpi-glass-card">
+            <div class="kpi-icon">
+                <i class="bi bi-receipt"></i>
+            </div>
+            <div>
+                <span class="kpi-label">Comisión a Facturar</span>
+                <span class="kpi-value" id="kpi_monto_comision">Q 0.00</span>
+                <span class="kpi-sub" id="kpi_desglose_iva">Base: Q 0.00 · IVA (12%): Q 0.00</span>
+            </div>
+        </div>
+
+        <div class="kpi-glass-card">
+            <div class="kpi-icon kpi-emerald">
+                <i class="bi bi-calculator"></i>
+            </div>
+            <div>
+                <span class="kpi-label">Nuevo Saldo a Desembolsar</span>
+                <span class="kpi-value saldo-positivo" id="kpi_nuevo_saldo">Q {{ monto_pendiente_fmt }}</span>
+                <span class="kpi-sub" id="kpi_nuevo_saldo_sub">Saldo restante tras registrar</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- AVISO SI NO SE PUEDE REGISTRAR             -->
+    <!-- ========================================== -->
+    {% if not puede_registrar %}
+    <div class="glass-alert-error animate-fade-in">
+        <div class="fw-bold d-flex align-items-center gap-2">
+            <i class="bi bi-exclamation-triangle-fill fs-5"></i>
+            <span>
+                {% if credito.is_paid_off %}
+                    Este crédito ya se encuentra cancelado y no admite nuevos desembolsos.
+                {% else %}
+                    Este crédito no cuenta con saldo pendiente disponible para desembolsar (Q 0.00).
+                {% endif %}
+            </span>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- ========================================== -->
+    <!-- BANNER DE ERRORES (SERVIDOR / AJAX / FEL)  -->
+    <!-- ========================================== -->
+    <div id="comision_alert_banner" class="glass-alert-error animate-fade-in" style="{% if not error_message %}display: none;{% endif %}">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+            <div>
+                <div class="fw-bold d-flex align-items-center gap-2">
+                    <i class="bi bi-exclamation-octagon-fill fs-5"></i>
+                    <span id="comision_alert_title">No se pudo completar la operación</span>
+                </div>
+                <p class="mb-0 mt-1 small" id="comision_alert_msg">{{ error_message|default:'' }}</p>
+            </div>
+            <button type="button" class="btn-close btn-sm" id="btn_cerrar_alerta" aria-label="Cerrar"></button>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- FORMULARIO PRINCIPAL                       -->
+    <!-- ========================================== -->
+    <form
+        method="POST"
+        id="frmComisionGastosAdmin"
+        class="contable-glass-form"
+        novalidate
+        data-monto-pendiente="{{ monto_pendiente_iso }}"
+        data-detail-url="{{ detail_credit_url }}"
+        data-puede-registrar="{% if puede_registrar %}true{% else %}false{% endif %}"
+    >
+        {% csrf_token %}
+
+        <!-- PANEL 1: INFORMACIÓN DEL RECEPTOR (PRECARGADA DEL CLIENTE) -->
+        <div class="glass-panel">
+            <div class="section-header">
+                <h2 class="section-title">
+                    <span class="section-icon-badge badge-sky"><i class="bi bi-person-vcard-fill"></i></span>
+                    Datos del Receptor (Factura FEL)
+                </h2>
+                <span class="status-pill status-info">
+                    <i class="bi bi-check-circle-fill"></i> Obtenidos del cliente del crédito
+                </span>
+            </div>
+
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label-custom" for="id_nit_receptor">
+                        NIT del Receptor <span class="req">*</span>
+                    </label>
+                    <div class="input-group">
+                        <input
+                            type="text"
+                            name="nit_receptor"
+                            id="id_nit_receptor"
+                            class="form-control glass-input"
+                            value="{{ form_values.nit_receptor }}"
+                            placeholder="Ej. 12345678 o CF"
+                            autocomplete="off"
+                            required
+                            {% if not puede_registrar %}disabled{% endif %}
+                        >
+                        <button
+                            type="button"
+                            class="btn btn-outline-secondary"
+                            id="btn_usar_cf"
+                            title="Establecer Consumidor Final (CF)"
+                            {% if not puede_registrar %}disabled{% endif %}
+                        >CF</button>
+                    </div>
+                    <small class="text-muted d-block mt-1">
+                        Sin guiones ni espacios.{% if cliente.identification_number %} DPI cliente: <strong>{{ cliente.identification_number }}</strong>{% endif %}
+                    </small>
+                    <div class="field-error-msg" data-error-for="nit_receptor"></div>
+                </div>
+
+                <div class="col-md-5">
+                    <label class="form-label-custom" for="id_nombre_receptor">
+                        Nombre del Receptor <span class="req">*</span>
+                    </label>
+                    <input
+                        type="text"
+                        name="nombre_receptor"
+                        id="id_nombre_receptor"
+                        class="form-control glass-input"
+                        value="{{ form_values.nombre_receptor }}"
+                        placeholder="Nombre completo o razón social"
+                        required
+                        {% if not puede_registrar %}disabled{% endif %}
+                    >
+                    <div class="field-error-msg" data-error-for="nombre_receptor"></div>
+                </div>
+
+                <div class="col-md-3">
+                    <label class="form-label-custom" for="id_correo_receptor">
+                        Correo Electrónico
+                    </label>
+                    <input
+                        type="email"
+                        name="correo_receptor"
+                        id="id_correo_receptor"
+                        class="form-control glass-input"
+                        value="{{ form_values.correo_receptor }}"
+                        placeholder="cliente@correo.com"
+                        {% if not puede_registrar %}disabled{% endif %}
+                    >
+                    <div class="field-error-msg" data-error-for="correo_receptor"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- PANEL 2: ÍTEM ÚNICO DE GASTOS ADMINISTRATIVOS -->
+        <div class="glass-panel">
+            <div class="section-header">
+                <h2 class="section-title">
+                    <span class="section-icon-badge"><i class="bi bi-file-earmark-text-fill"></i></span>
+                    Detalle del Ítem a Facturar (Gastos Administrativos)
+                </h2>
+                <span class="status-pill status-neutral">
+                    <i class="bi bi-box-seam"></i> Ítem único · Cantidad fija: 1
+                </span>
+            </div>
+
+            <div class="row g-3 align-items-start">
+                <div class="col-md-2">
+                    <label class="form-label-custom" for="id_cantidad">
+                        Cantidad
+                    </label>
+                    <input
+                        type="number"
+                        name="cantidad"
+                        id="id_cantidad"
+                        class="form-control glass-input readonly-pill-input text-center"
+                        value="1"
+                        readonly
+                    >
+                </div>
+
+                <div class="col-md-6">
+                    <label class="form-label-custom" for="id_descripcion">
+                        Descripción <span class="req">*</span>
+                    </label>
+                    <input
+                        type="text"
+                        name="descripcion"
+                        id="id_descripcion"
+                        class="form-control glass-input"
+                        value="{{ form_values.descripcion }}"
+                        required
+                        {% if not puede_registrar %}disabled{% endif %}
+                    >
+                    <small class="text-muted d-block mt-1">
+                        Concepto que aparecerá en el detalle de la factura FEL y del desembolso.
+                    </small>
+                    <div class="field-error-msg" data-error-for="descripcion"></div>
+                </div>
+
+                <div class="col-md-4">
+                    <label class="form-label-custom" for="id_precio">
+                        Monto Gastos Administrativos <span class="req">*</span>
+                    </label>
+                    <div class="input-group">
+                        <span class="input-group-text glass-addon">Q</span>
+                        <input
+                            type="number"
+                            name="precio"
+                            id="id_precio"
+                            class="form-control glass-input with-addon"
+                            value="{{ form_values.precio }}"
+                            min="0.01"
+                            max="{{ monto_pendiente_iso }}"
+                            step="0.01"
+                            placeholder="0.00"
+                            required
+                            {% if not puede_registrar %}disabled{% endif %}
+                        >
+                    </div>
+                    <small class="text-muted d-block mt-1">
+                        Máximo disponible: <strong>Q {{ monto_pendiente_fmt }}</strong> (IVA incluido).
+                    </small>
+                    <div class="field-error-msg" data-error-for="precio"></div>
+                </div>
+            </div>
+
+            <div id="aviso_cf_2500" class="nit-cf-warning">
+                <i class="bi bi-info-circle-fill fs-5"></i>
+                <span>
+                    Para facturas con monto igual o superior a <strong>Q 2,500.00</strong>, SAT requiere un <strong>NIT</strong> válido en lugar de <strong>CF</strong>.
+                </span>
+            </div>
+        </div>
+
+        <!-- BARRA DE ACCIONES -->
+        <div class="contable-actions-bar">
+            <a href="{{ detail_credit_url }}" class="btn-glass-secondary">
+                <i class="bi bi-arrow-left"></i> Volver al Detalle del Crédito
+            </a>
+
+            <button
+                type="submit"
+                id="btnSubmitComision"
+                class="btn-glass-primary"
+                {% if not puede_registrar %}disabled{% endif %}
+            >
+                <i class="bi bi-check2-circle"></i>
+                <span id="btnSubmitText">Facturar y Registrar Comisión</span>
+            </button>
+        </div>
+    </form>
+
+</div>
+{% endblock %}
+
+{% block js %}
+<script src="{% static 'js/financings/disbursement/comision_gastos_admin.js' %}"></script>
+{% endblock %}

@@ -55,11 +55,15 @@
         <div class="contenido">
             {% if not credit_list.is_paid_off %} <div class="row"
                 style="margin-top: 1rem;">
-                <div class="col d-flex flex-row-reverse">
+                <div class="col d-flex flex-row-reverse flex-wrap gap-2">
                     <a class="btn_cancel" href="{% url 'financings:create_disbursement' credit_list.id %}">Añadir
                         Desembolso
                         Nuevo
 
+                    </a>
+                    <a class="btn_guardar" style="text-decoration: none; display: inline-flex; align-items: center; gap: 0.4rem;" href="{% url 'financings:crear_comision_gastos_administrativos' credit_list.id %}">
+                        <i class="bi bi-receipt-cutoff"></i>
+                        Agregar Comisión de Gastos Administrativos
                     </a>
                 </div>
         </div>

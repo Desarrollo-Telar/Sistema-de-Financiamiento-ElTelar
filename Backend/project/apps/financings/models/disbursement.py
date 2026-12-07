@@ -14,7 +14,8 @@ class Disbursement(models.Model):
         ('CANCELACIÓN DE CRÉDITO VIGENTE', 'CANCELACIÓN DE CRÉDITO VIGENTE'),
         ('REESTRUCTURACIÓN DE CRÉDITO VIGENTE', 'REESTRUCTURACIÓN DE CRÉDITO VIGENTE'),
         ('DESEMBOLSAR', 'DESEMBOLSAR'),
-        ('DESEMBOLSAR HONORARIOS', 'DESEMBOLSAR HONORARIOS')
+        ('DESEMBOLSAR HONORARIOS', 'DESEMBOLSAR HONORARIOS'),
+        ('COMISIÓN POR CRÉDITO OTORGADO', 'COMISIÓN POR CRÉDITO OTORGADO'),
     ]
     credit_id = models.ForeignKey(Credit, on_delete=models.CASCADE, verbose_name='Credito')
     forma_desembolso = models.CharField("Forma de Desembolso", choices=formaDesembolso, max_length=75, blank=False, null=False)
@@ -30,8 +31,9 @@ class Disbursement(models.Model):
     total_t = models.DecimalField("Total de totales", decimal_places=2, max_digits=15, default=0)
     description = models.TextField("Descripcion", blank=True, null=True)
     creation_date = models.DateTimeField("Fecha de Creación", auto_now_add=True)
-    #Nuevos atributos
-    #credito_cancelado = models.ForeignKey(Credit, on_delete=models.CASCADE, verbose_name='Credito', blank=True, null=True)
+
+    gastos_administrativos = models.DecimalField("Gastos Administrativos", decimal_places=2, max_digits=15, default=0, null=True, blank=True)
+
 
     
     def f_monto_credito(self):
@@ -60,6 +62,9 @@ class Disbursement(models.Model):
     
     def f_monto_total_desembolso(self):
         return formatear_numero(self.monto_total_desembolso)
+
+    def f_gastos_administrativos(self):
+        return formatear_numero(self.gastos_administrativos or 0)
 
     def __str__(self):
         return f'{self.credit_id.codigo_credito} - {self.forma_desembolso}'

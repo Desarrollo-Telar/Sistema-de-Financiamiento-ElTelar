@@ -11,6 +11,7 @@
                         <th scope="col">Saldo Anterior del Credito Vigente</th>
                         <th scope="col">Honorarios</th>
                         <th scope="col">Poliza de Seguro</th>
+                        <th scope="col">Gastos Administrativos</th>
                         <th scope="col">Total de gastos</th>
                         <th scope="col">Monto Desembolsado</th>
                         <th scope="col">Monto Total para Desembolsar</th>
@@ -54,6 +55,12 @@
                             <a style="text-decoration: none; color: black;"
                                 href="{% url 'financings:detail_credit' disbursement.credit_id.id %}">
                                 Q{{disbursement.f_poliza_seguro}}
+                            </a>
+                        </td>
+                        <td scope="row">
+                            <a style="text-decoration: none; color: black;"
+                                href="{% url 'financings:detail_credit' disbursement.credit_id.id %}">
+                                Q{{disbursement.f_gastos_administrativos}}
                             </a>
                         </td>
                         <td scope="row">
