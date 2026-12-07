@@ -12,6 +12,16 @@
         <p class="fw-bold">Honorarios: <span class="fw-normal">Q{{desembolso.f_honorarios}}</span></p>
         <p class="fw-bold">Poliza de Seguro: <span class="fw-normal">Q{{desembolso.f_poliza_seguro}}</span></p>
         <p class="fw-bold">Gastos Administrativos: <span class="fw-normal">Q{{desembolso.f_gastos_administrativos}}</span></p>
+        {% if desembolso.descripcion_gastos_administrativos %}
+        <div class="mb-2">
+            <p class="fw-bold mb-1">Detalle de Gastos Administrativos:</p>
+            <ul class="mb-0">
+                {% for item in desembolso.descripcion_gastos_administrativos %}
+                <li>{{ item.detalle }} — <strong>Q{{ item.Valor }}</strong></li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
         <p class="fw-bold">Monto Desembolsado: <span class="fw-normal">Q{{desembolso.f_monto_desembolsado}}</span></p>
     </div>
     <div class="row">

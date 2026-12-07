@@ -34,6 +34,46 @@ from scripts.INFILE.fact_manual import (
 DESCRIPCION_COMISION_DEFAULT = "Comisión por crédito otorgado"
 FORMA_DESEMBOLSO_COMISION = "COMISIÓN POR CRÉDITO OTORGADO"
 
+CONCEPTOS_GASTOS_ADMIN = [
+    {
+        "codigo": "documento_acta",
+        "nombre": "Cobro por Documento de Acta",
+        "monto": Decimal("25.00"),
+        "monto_iso": "25.00",
+        "monto_fmt": "25.00",
+    },
+    {
+        "codigo": "reconocimiento_deuda",
+        "nombre": "Cobro por Documento de Reconocimiento de Deuda",
+        "monto": Decimal("100.00"),
+        "monto_iso": "100.00",
+        "monto_fmt": "100.00",
+    },
+]
+CONCEPTOS_GASTOS_ADMIN_MAP = {item["codigo"]: item for item in CONCEPTOS_GASTOS_ADMIN}
+
+
+def _obtener_conceptos_seleccionados(request, payload) -> list[str]:
+    """Obtiene la lista ordenada y sin duplicados de códigos de conceptos válidos seleccionados."""
+    if isinstance(payload, dict) and "conceptos" in payload:
+        raw = payload.get("conceptos")
+        if isinstance(raw, list):
+            candidatos = [str(c).strip() for c in raw]
+        elif raw:
+            candidatos = [str(raw).strip()]
+        else:
+            candidatos = []
+    elif hasattr(request.POST, "getlist"):
+        candidatos = [str(c).strip() for c in request.POST.getlist("conceptos")]
+    else:
+        candidatos = []
+
+    seleccionados = []
+    for item in CONCEPTOS_GASTOS_ADMIN:
+        if item["codigo"] in candidatos and item["codigo"] not in seleccionados:
+            seleccionados.append(item["codigo"])
+    return seleccionados
+
 
 def _obtener_monto_pendiente_desembolsar(credito: Credit) -> Decimal:
     """
@@ -129,7 +169,8 @@ def agregar_comision_gastos_administrativos(request, id):
             "correo_receptor": correo_inicial,
             "cantidad": "1",
             "descripcion": DESCRIPCION_COMISION_DEFAULT,
-            "precio": "",
+            "precio": "0.00",
+            "conceptos": [],
         }
         return {
             "title": f"Comisión de Gastos Administrativos - {credito.codigo_credito or credito.id}",
@@ -142,6 +183,7 @@ def agregar_comision_gastos_administrativos(request, id):
             "monto_pendiente_iso": f"{monto_pendiente:.2f}",
             "monto_pendiente_fmt": formatear_numero(monto_pendiente),
             "puede_registrar": (not credito.is_paid_off) and (monto_pendiente > Decimal("0.00")),
+            "conceptos_gastos_admin": CONCEPTOS_GASTOS_ADMIN,
             "form_values": vals,
             "error_message": error_message,
             "permisos": recorrer_los_permisos_usuario(request),
@@ -167,8 +209,26 @@ def agregar_comision_gastos_administrativos(request, id):
         str(payload.get("descripcion") or DESCRIPCION_COMISION_DEFAULT).strip()
         or DESCRIPCION_COMISION_DEFAULT
     )
-    precio_raw = str(payload.get("precio") or "").strip()
-    precio = to_decimal(precio_raw)
+    conceptos_seleccionados = _obtener_conceptos_seleccionados(request, payload)
+    precio = sum(
+        (CONCEPTOS_GASTOS_ADMIN_MAP[codigo]["monto"] for codigo in conceptos_seleccionados),
+        Decimal("0.00"),
+    ).quantize(Decimal("0.01"))
+    nombres_conceptos = [
+        f"{CONCEPTOS_GASTOS_ADMIN_MAP[c]['nombre']} (Q {CONCEPTOS_GASTOS_ADMIN_MAP[c]['monto_fmt']})"
+        for c in conceptos_seleccionados
+    ]
+    descripcion_gastos_administrativos = [
+        {
+            "detalle": CONCEPTOS_GASTOS_ADMIN_MAP[c]["nombre"],
+            "Valor": (
+                int(CONCEPTOS_GASTOS_ADMIN_MAP[c]["monto"])
+                if CONCEPTOS_GASTOS_ADMIN_MAP[c]["monto"] == int(CONCEPTOS_GASTOS_ADMIN_MAP[c]["monto"])
+                else float(CONCEPTOS_GASTOS_ADMIN_MAP[c]["monto"])
+            ),
+        }
+        for c in conceptos_seleccionados
+    ]
 
     form_values = {
         "nit_receptor": nit_receptor,
@@ -176,7 +236,8 @@ def agregar_comision_gastos_administrativos(request, id):
         "correo_receptor": correo_receptor,
         "cantidad": "1",
         "descripcion": descripcion,
-        "precio": precio_raw,
+        "precio": f"{precio:.2f}",
+        "conceptos": conceptos_seleccionados,
     }
 
     def responder_error(mensaje: str, status: int = 400):
@@ -200,8 +261,8 @@ def agregar_comision_gastos_administrativos(request, id):
     if not nombre_receptor:
         return responder_error("Debe ingresar el nombre del receptor para emitir la factura.")
 
-    if precio <= Decimal("0.00"):
-        return responder_error("El monto de gastos administrativos debe ser mayor a Q 0.00.")
+    if not conceptos_seleccionados or precio <= Decimal("0.00"):
+        return responder_error("Debe seleccionar al menos un concepto de cobro para facturar.")
 
     if precio > monto_pendiente:
         return responder_error(
@@ -289,8 +350,11 @@ def agregar_comision_gastos_administrativos(request, id):
         else ""
     )
 
+    detalle_conceptos = f" [{', '.join(nombres_conceptos)}]" if nombres_conceptos else ""
     descripcion_desembolso = (
-        f"{descripcion} | Factura FEL UUID: {uuid_fel}" if uuid_fel else descripcion
+        f"{descripcion}{detalle_conceptos} | Factura FEL UUID: {uuid_fel}"
+        if uuid_fel
+        else f"{descripcion}{detalle_conceptos}"
     )
 
     try:
@@ -305,6 +369,7 @@ def agregar_comision_gastos_administrativos(request, id):
                 forma_desembolso=FORMA_DESEMBOLSO_COMISION,
                 monto_credito=credito.monto,
                 gastos_administrativos=precio,
+                descripcion_gastos_administrativos=descripcion_gastos_administrativos,
                 total_gastos=precio,
                 monto_desembolsado=Decimal("0.00"),
                 monto_total_desembolso=nuevo_pendiente,
@@ -343,6 +408,8 @@ def agregar_comision_gastos_administrativos(request, id):
                 "credit_id": credito.id,
                 "disbursement_id": desembolso.id,
                 "gastos_administrativos": str(precio),
+                "conceptos": conceptos_seleccionados,
+                "descripcion_gastos_administrativos": descripcion_gastos_administrativos,
                 "monto_total_desembolso": str(desembolso.monto_total_desembolso),
                 "uuid_fel": uuid_fel,
                 "factura_id": resultado_fel.get("factura_id"),
@@ -361,6 +428,7 @@ def agregar_comision_gastos_administrativos(request, id):
                 "disbursement_id": desembolso.id,
                 "monto_comision": str(precio),
                 "monto_comision_fmt": formatear_numero(precio),
+                "descripcion_gastos_administrativos": descripcion_gastos_administrativos,
                 "nuevo_monto_desembolsar": str(desembolso.monto_total_desembolso),
                 "nuevo_monto_desembolsar_fmt": formatear_numero(desembolso.monto_total_desembolso),
                 "uuid": uuid_fel,

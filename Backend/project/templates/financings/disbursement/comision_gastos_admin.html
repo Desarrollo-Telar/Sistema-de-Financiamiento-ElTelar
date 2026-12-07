@@ -2,159 +2,493 @@
 {% load static %}
 
 {% block css %}
-<link rel="stylesheet" href="{% static 'css/contable/contable_glass.css' %}">
 <style>
-    .readonly-pill-input {
-        background: #f1f5f9 !important;
-        color: #334155 !important;
+    :root {
+        --min-red-deep: #660708;
+        --min-red: #A4161A;
+        --min-red-hover: #BA181B;
+        --min-red-soft: #FEF2F2;
+        --min-ink: #0B090A;
+        --min-text: #1E293B;
+        --min-muted: #64748B;
+        --min-border: #E2E8F0;
+        --min-border-strong: #CBD5E1;
+        --min-surface: #FFFFFF;
+        --min-subtle: #F8FAFC;
+        --min-emerald: #047857;
+    }
+
+    .min-comision-wrap {
+        max-width: 880px;
+        margin: 0 auto;
+        padding: 0.75rem 0 3.5rem;
+        font-family: 'Quicksand', 'Segoe UI', system-ui, -apple-system, sans-serif;
+        color: var(--min-text);
+    }
+
+    /* Encabezado minimalista */
+    .min-header {
+        background: var(--min-surface);
+        border: 1px solid var(--min-border);
+        border-radius: 14px;
+        padding: 1.4rem 1.75rem;
+        margin-bottom: 1.25rem;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 1.25rem;
+    }
+
+    .min-breadcrumb {
+        font-size: 0.78rem;
+        color: var(--min-muted);
+        margin-bottom: 0.35rem;
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        flex-wrap: wrap;
+    }
+
+    .min-breadcrumb a {
+        color: var(--min-red);
+        text-decoration: none;
+        font-weight: 600;
+    }
+
+    .min-breadcrumb a:hover {
+        text-decoration: underline;
+    }
+
+    .min-title {
+        font-size: 1.35rem;
+        font-weight: 700;
+        color: var(--min-ink);
+        margin: 0 0 0.25rem;
+        letter-spacing: -0.02em;
+    }
+
+    .min-subtitle {
+        font-size: 0.85rem;
+        color: var(--min-muted);
+        margin: 0;
+    }
+
+    .min-balance-pill {
+        text-align: right;
+        padding-left: 1.25rem;
+        border-left: 2px solid var(--min-red);
+    }
+
+    .min-balance-label {
+        display: block;
+        font-size: 0.7rem;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--min-muted);
+        font-weight: 700;
+    }
+
+    .min-balance-value {
+        display: block;
+        font-size: 1.35rem;
+        font-weight: 700;
+        color: var(--min-ink);
+        line-height: 1.25;
+    }
+
+    .min-balance-sub {
+        display: block;
+        font-size: 0.76rem;
+        color: var(--min-muted);
+    }
+
+    /* Alertas minimalistas */
+    .min-alert {
+        background: var(--min-red-soft);
+        border: 1px solid #FECACA;
+        border-left: 3px solid var(--min-red);
+        border-radius: 10px;
+        padding: 0.9rem 1.15rem;
+        margin-bottom: 1.25rem;
+        color: #991B1B;
+        font-size: 0.88rem;
+    }
+
+    /* Tarjeta principal unificada */
+    .min-card {
+        background: var(--min-surface);
+        border: 1px solid var(--min-border);
+        border-radius: 14px;
+        overflow: hidden;
+    }
+
+    .min-section {
+        padding: 1.5rem 1.75rem;
+        border-bottom: 1px solid var(--min-border);
+    }
+
+    .min-section:last-of-type {
+        border-bottom: none;
+    }
+
+    .min-section-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        margin-bottom: 1.1rem;
+    }
+
+    .min-section-title {
+        font-size: 0.82rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.07em;
+        color: var(--min-red);
+        margin: 0;
+    }
+
+    .min-section-note {
+        font-size: 0.78rem;
+        color: var(--min-muted);
+    }
+
+    /* Inputs minimalistas */
+    .min-label {
+        display: block;
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: var(--min-text);
+        margin-bottom: 0.35rem;
+    }
+
+    .min-label .req {
+        color: var(--min-red);
+    }
+
+    .min-input {
+        background: var(--min-surface);
+        border: 1px solid var(--min-border-strong);
+        border-radius: 8px;
+        padding: 0.56rem 0.85rem;
+        font-size: 0.9rem;
+        color: var(--min-ink);
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .min-input:focus {
+        border-color: var(--min-red);
+        box-shadow: 0 0 0 3px rgba(164, 22, 26, 0.1);
+        outline: none;
+    }
+
+    .min-input.is-invalid {
+        border-color: #DC2626;
+        box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
+    }
+
+    .min-input-readonly {
+        background: var(--min-subtle) !important;
+        color: var(--min-ink) !important;
         font-weight: 700;
         cursor: not-allowed;
     }
-    .saldo-negativo {
-        color: #dc2626 !important;
+
+    .min-addon {
+        background: var(--min-subtle);
+        border: 1px solid var(--min-border-strong);
+        color: var(--min-muted);
+        font-weight: 700;
+        font-size: 0.86rem;
     }
-    .saldo-positivo {
-        color: var(--emerald-700) !important;
+
+    .min-btn-cf {
+        border: 1px solid var(--min-border-strong);
+        background: var(--min-subtle);
+        color: var(--min-text);
+        font-weight: 700;
+        font-size: 0.8rem;
+        padding: 0 0.85rem;
+        border-radius: 0 8px 8px 0;
+        transition: all 0.15s ease;
     }
-    .nit-cf-warning {
+
+    .min-btn-cf:hover:not(:disabled) {
+        background: var(--min-ink);
+        border-color: var(--min-ink);
+        color: #FFFFFF;
+    }
+
+    .field-error-msg {
         display: none;
-        background: rgba(254, 243, 199, 0.85);
-        border: 1px solid rgba(217, 119, 6, 0.35);
-        border-left: 4px solid #d97706;
-        border-radius: 10px;
-        padding: 0.65rem 0.9rem;
-        font-size: 0.82rem;
-        color: #92400e;
-        margin-top: 0.75rem;
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: #DC2626;
+        margin-top: 0.3rem;
     }
-    .nit-cf-warning.visible {
+
+    .field-error-msg.visible {
+        display: block;
+    }
+
+    /* Lista minimalista de conceptos */
+    .conceptos-list {
+        display: flex;
+        flex-direction: column;
+        gap: 0.6rem;
+        margin-bottom: 1.25rem;
+    }
+
+    .concepto-check-card {
         display: flex;
         align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 0.85rem 1rem;
+        border: 1px solid var(--min-border-strong);
+        border-radius: 10px;
+        background: var(--min-surface);
+        cursor: pointer;
+        transition: border-color 0.15s ease, background-color 0.15s ease;
+        user-select: none;
+    }
+
+    .concepto-check-card:hover {
+        border-color: var(--min-red);
+    }
+
+    .concepto-check-card.is-selected {
+        border-color: var(--min-red);
+        background: var(--min-red-soft);
+    }
+
+    .concepto-check-card.is-disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+    }
+
+    .concepto-left {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+    }
+
+    .concepto-check-card input[type="checkbox"] {
+        width: 1.1rem;
+        height: 1.1rem;
+        accent-color: var(--min-red);
+        cursor: pointer;
+        flex-shrink: 0;
+    }
+
+    .concepto-name {
+        font-size: 0.92rem;
+        font-weight: 600;
+        color: var(--min-ink);
+    }
+
+    .concepto-price {
+        font-size: 0.92rem;
+        font-weight: 700;
+        color: var(--min-ink);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+
+    .concepto-check-card.is-selected .concepto-price {
+        color: var(--min-red);
+    }
+
+    /* Banda de resumen en vivo */
+    .min-summary-strip {
+        background: var(--min-subtle);
+        border-top: 1px solid var(--min-border);
+        padding: 1.15rem 1.75rem;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 1rem;
+    }
+
+    .min-stat-label {
+        display: block;
+        font-size: 0.72rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--min-muted);
+        font-weight: 700;
+    }
+
+    .min-stat-val {
+        display: block;
+        font-size: 1.12rem;
+        font-weight: 700;
+        color: var(--min-ink);
+        margin-top: 0.1rem;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .min-stat-sub {
+        display: block;
+        font-size: 0.75rem;
+        color: var(--min-muted);
+        margin-top: 0.1rem;
+    }
+
+    .saldo-positivo {
+        color: var(--min-emerald) !important;
+    }
+
+    .saldo-negativo {
+        color: #DC2626 !important;
+    }
+
+    .nit-cf-warning {
+        display: none;
+        align-items: center;
         gap: 0.5rem;
+        margin-top: 0.9rem;
+        padding: 0.6rem 0.85rem;
+        border-radius: 8px;
+        background: #FFFBEB;
+        border: 1px solid #FDE68A;
+        font-size: 0.8rem;
+        color: #92400E;
+    }
+
+    .nit-cf-warning.visible {
+        display: flex;
+    }
+
+    /* Barra de acciones minimalista */
+    .min-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 1.1rem 1.75rem;
+        background: var(--min-surface);
+        border-top: 1px solid var(--min-border);
+    }
+
+    .min-btn-back {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.58rem 1.1rem;
+        border-radius: 8px;
+        border: 1px solid var(--min-border-strong);
+        background: var(--min-surface);
+        color: var(--min-text);
+        font-weight: 600;
+        font-size: 0.88rem;
+        text-decoration: none;
+        transition: all 0.15s ease;
+    }
+
+    .min-btn-back:hover {
+        border-color: var(--min-ink);
+        color: var(--min-ink);
+    }
+
+    .min-btn-submit {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        padding: 0.62rem 1.4rem;
+        border-radius: 8px;
+        border: 1px solid var(--min-red);
+        background: var(--min-red);
+        color: #FFFFFF;
+        font-weight: 700;
+        font-size: 0.88rem;
+        cursor: pointer;
+        transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .min-btn-submit:hover:not(:disabled) {
+        background: var(--min-red-hover);
+        border-color: var(--min-red-hover);
+    }
+
+    .min-btn-submit:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+    }
+
+    @media (max-width: 640px) {
+        .min-header,
+        .min-section,
+        .min-summary-strip,
+        .min-actions {
+            padding-left: 1.15rem;
+            padding-right: 1.15rem;
+        }
+        .min-balance-pill {
+            text-align: left;
+            padding-left: 0.85rem;
+        }
     }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="contable-wrapper">
+<div class="min-comision-wrap">
 
-    <!-- ========================================== -->
-    <!-- HEADER BANNER (BLANCO SÓLIDO)              -->
-    <!-- ========================================== -->
-    <div class="contable-header-banner">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-            <div>
-                <div class="contable-breadcrumb">
-                    <a href="{% url 'financings:list_credit' %}">Créditos</a>
-                    <span>/</span>
-                    <a href="{{ detail_credit_url }}">{{ credito.codigo_credito|default:credito.id }}</a>
-                    <span>/</span>
-                    <span>Comisión de Gastos Administrativos</span>
-                </div>
-                <span class="badge bg-white text-dark fw-bold px-3 py-1 mb-2 rounded-pill" style="font-size: 0.74rem; letter-spacing: 0.05em;">
-                    <i class="bi bi-receipt-cutoff text-danger me-1"></i> DESEMBOLSOS · FACTURACIÓN FEL
-                </span>
-                <h1 class="contable-header-title">Comisión de Gastos Administrativos</h1>
-                <p class="contable-header-subtitle">
-                    <i class="bi bi-person-badge me-1"></i> Cliente: <strong>{{ cliente.get_full_name }}</strong>
-                    &nbsp;|&nbsp;
-                    <i class="bi bi-credit-card-2-front me-1"></i> Crédito: <strong>{{ credito.codigo_credito|default:credito.id }}</strong>
-                    {% if sucursal %}
-                        &nbsp;|&nbsp;
-                        <i class="bi bi-building me-1"></i> Sucursal: <strong>{{ sucursal.nombre }}</strong>
-                    {% endif %}
-                </p>
+    <!-- ENCABEZADO MINIMALISTA -->
+    <div class="min-header">
+        <div>
+            <div class="min-breadcrumb">
+                <a href="{% url 'financings:list_credit' %}">Créditos</a>
+                <span>/</span>
+                <a href="{{ detail_credit_url }}">{{ credito.codigo_credito|default:credito.id }}</a>
+                <span>/</span>
+                <span>Gastos Administrativos</span>
             </div>
+            <h1 class="min-title">Comisión de Gastos Administrativos</h1>
+            <p class="min-subtitle">
+                {{ cliente.get_full_name }}
+                · Crédito <strong>{{ credito.codigo_credito|default:credito.id }}</strong>
+                {% if sucursal %} · {{ sucursal.nombre }}{% endif %}
+            </p>
+        </div>
 
-            <div class="contable-summary-box">
-                <span class="contable-summary-label">
-                    <i class="bi bi-wallet2 me-1"></i> Disponible para Desembolsar
-                </span>
-                <span class="contable-summary-value" id="header_monto_pendiente">Q {{ monto_pendiente_fmt }}</span>
-                <span class="contable-summary-sub">Monto del Crédito: Q {{ monto_credito_fmt }}</span>
-            </div>
+        <div class="min-balance-pill">
+            <span class="min-balance-label">Disponible para desembolsar</span>
+            <span class="min-balance-value" id="header_monto_pendiente">Q {{ monto_pendiente_fmt }}</span>
+            <span class="min-balance-sub">Crédito total: Q {{ monto_credito_fmt }}</span>
         </div>
     </div>
 
-    <!-- ========================================== -->
-    <!-- TARJETAS KPI EN TIEMPO REAL                -->
-    <!-- ========================================== -->
-    <div class="kpi-grid">
-        <div class="kpi-glass-card">
-            <div class="kpi-icon kpi-sky">
-                <i class="bi bi-bank"></i>
-            </div>
-            <div>
-                <span class="kpi-label">Pendiente por Desembolsar</span>
-                <span class="kpi-value">Q {{ monto_pendiente_fmt }}</span>
-                <span class="kpi-sub">Saldo actual antes de comisión</span>
-            </div>
-        </div>
-
-        <div class="kpi-glass-card">
-            <div class="kpi-icon">
-                <i class="bi bi-receipt"></i>
-            </div>
-            <div>
-                <span class="kpi-label">Comisión a Facturar</span>
-                <span class="kpi-value" id="kpi_monto_comision">Q 0.00</span>
-                <span class="kpi-sub" id="kpi_desglose_iva">Base: Q 0.00 · IVA (12%): Q 0.00</span>
-            </div>
-        </div>
-
-        <div class="kpi-glass-card">
-            <div class="kpi-icon kpi-emerald">
-                <i class="bi bi-calculator"></i>
-            </div>
-            <div>
-                <span class="kpi-label">Nuevo Saldo a Desembolsar</span>
-                <span class="kpi-value saldo-positivo" id="kpi_nuevo_saldo">Q {{ monto_pendiente_fmt }}</span>
-                <span class="kpi-sub" id="kpi_nuevo_saldo_sub">Saldo restante tras registrar</span>
-            </div>
-        </div>
-    </div>
-
-    <!-- ========================================== -->
-    <!-- AVISO SI NO SE PUEDE REGISTRAR             -->
-    <!-- ========================================== -->
     {% if not puede_registrar %}
-    <div class="glass-alert-error animate-fade-in">
-        <div class="fw-bold d-flex align-items-center gap-2">
-            <i class="bi bi-exclamation-triangle-fill fs-5"></i>
-            <span>
-                {% if credito.is_paid_off %}
-                    Este crédito ya se encuentra cancelado y no admite nuevos desembolsos.
-                {% else %}
-                    Este crédito no cuenta con saldo pendiente disponible para desembolsar (Q 0.00).
-                {% endif %}
-            </span>
-        </div>
+    <div class="min-alert">
+        <strong>No disponible:</strong>
+        {% if credito.is_paid_off %}
+            Este crédito ya se encuentra cancelado y no admite nuevos desembolsos.
+        {% else %}
+            Este crédito no cuenta con saldo pendiente disponible para desembolsar (Q 0.00).
+        {% endif %}
     </div>
     {% endif %}
 
-    <!-- ========================================== -->
-    <!-- BANNER DE ERRORES (SERVIDOR / AJAX / FEL)  -->
-    <!-- ========================================== -->
-    <div id="comision_alert_banner" class="glass-alert-error animate-fade-in" style="{% if not error_message %}display: none;{% endif %}">
+    <!-- ALERTA DE ERRORES -->
+    <div id="comision_alert_banner" class="min-alert" style="{% if not error_message %}display: none;{% endif %}">
         <div class="d-flex justify-content-between align-items-start gap-2">
             <div>
-                <div class="fw-bold d-flex align-items-center gap-2">
-                    <i class="bi bi-exclamation-octagon-fill fs-5"></i>
-                    <span id="comision_alert_title">No se pudo completar la operación</span>
-                </div>
-                <p class="mb-0 mt-1 small" id="comision_alert_msg">{{ error_message|default:'' }}</p>
+                <strong id="comision_alert_title">No se pudo completar la operación</strong>
+                <div class="mt-1" id="comision_alert_msg">{{ error_message|default:'' }}</div>
             </div>
             <button type="button" class="btn-close btn-sm" id="btn_cerrar_alerta" aria-label="Cerrar"></button>
         </div>
     </div>
 
-    <!-- ========================================== -->
-    <!-- FORMULARIO PRINCIPAL                       -->
-    <!-- ========================================== -->
+    <!-- FORMULARIO EN TARJETA UNIFICADA -->
     <form
         method="POST"
         id="frmComisionGastosAdmin"
-        class="contable-glass-form"
+        class="min-card"
         novalidate
         data-monto-pendiente="{{ monto_pendiente_iso }}"
         data-detail-url="{{ detail_credit_url }}"
@@ -162,58 +496,55 @@
     >
         {% csrf_token %}
 
-        <!-- PANEL 1: INFORMACIÓN DEL RECEPTOR (PRECARGADA DEL CLIENTE) -->
-        <div class="glass-panel">
-            <div class="section-header">
-                <h2 class="section-title">
-                    <span class="section-icon-badge badge-sky"><i class="bi bi-person-vcard-fill"></i></span>
-                    Datos del Receptor (Factura FEL)
-                </h2>
-                <span class="status-pill status-info">
-                    <i class="bi bi-check-circle-fill"></i> Obtenidos del cliente del crédito
-                </span>
+        <!-- SECCIÓN 1: RECEPTOR FEL -->
+        <div class="min-section">
+            <div class="min-section-head">
+                <h2 class="min-section-title">1. Receptor (Factura FEL)</h2>
+                <span class="min-section-note">Datos cargados desde el cliente</span>
             </div>
 
             <div class="row g-3">
                 <div class="col-md-4">
-                    <label class="form-label-custom" for="id_nit_receptor">
-                        NIT del Receptor <span class="req">*</span>
+                    <label class="min-label" for="id_nit_receptor">
+                        NIT <span class="req">*</span>
                     </label>
                     <div class="input-group">
                         <input
                             type="text"
                             name="nit_receptor"
                             id="id_nit_receptor"
-                            class="form-control glass-input"
+                            class="form-control min-input"
                             value="{{ form_values.nit_receptor }}"
-                            placeholder="Ej. 12345678 o CF"
+                            placeholder="NIT o CF"
                             autocomplete="off"
                             required
                             {% if not puede_registrar %}disabled{% endif %}
                         >
                         <button
                             type="button"
-                            class="btn btn-outline-secondary"
+                            class="min-btn-cf"
                             id="btn_usar_cf"
                             title="Establecer Consumidor Final (CF)"
                             {% if not puede_registrar %}disabled{% endif %}
                         >CF</button>
                     </div>
-                    <small class="text-muted d-block mt-1">
-                        Sin guiones ni espacios.{% if cliente.identification_number %} DPI cliente: <strong>{{ cliente.identification_number }}</strong>{% endif %}
+                    {% if cliente.identification_number %}
+                    <small class="text-muted d-block mt-1" style="font-size: 0.75rem;">
+                        DPI: {{ cliente.identification_number }}
                     </small>
+                    {% endif %}
                     <div class="field-error-msg" data-error-for="nit_receptor"></div>
                 </div>
 
                 <div class="col-md-5">
-                    <label class="form-label-custom" for="id_nombre_receptor">
-                        Nombre del Receptor <span class="req">*</span>
+                    <label class="min-label" for="id_nombre_receptor">
+                        Nombre <span class="req">*</span>
                     </label>
                     <input
                         type="text"
                         name="nombre_receptor"
                         id="id_nombre_receptor"
-                        class="form-control glass-input"
+                        class="form-control min-input"
                         value="{{ form_values.nombre_receptor }}"
                         placeholder="Nombre completo o razón social"
                         required
@@ -223,16 +554,16 @@
                 </div>
 
                 <div class="col-md-3">
-                    <label class="form-label-custom" for="id_correo_receptor">
-                        Correo Electrónico
+                    <label class="min-label" for="id_correo_receptor">
+                        Correo electrónico
                     </label>
                     <input
                         type="email"
                         name="correo_receptor"
                         id="id_correo_receptor"
-                        class="form-control glass-input"
+                        class="form-control min-input"
                         value="{{ form_values.correo_receptor }}"
-                        placeholder="cliente@correo.com"
+                        placeholder="correo@ejemplo.com"
                         {% if not puede_registrar %}disabled{% endif %}
                     >
                     <div class="field-error-msg" data-error-for="correo_receptor"></div>
@@ -240,100 +571,129 @@
             </div>
         </div>
 
-        <!-- PANEL 2: ÍTEM ÚNICO DE GASTOS ADMINISTRATIVOS -->
-        <div class="glass-panel">
-            <div class="section-header">
-                <h2 class="section-title">
-                    <span class="section-icon-badge"><i class="bi bi-file-earmark-text-fill"></i></span>
-                    Detalle del Ítem a Facturar (Gastos Administrativos)
-                </h2>
-                <span class="status-pill status-neutral">
-                    <i class="bi bi-box-seam"></i> Ítem único · Cantidad fija: 1
-                </span>
+        <!-- SECCIÓN 2: CONCEPTOS Y DETALLE DEL ÍTEM -->
+        <div class="min-section">
+            <div class="min-section-head">
+                <h2 class="min-section-title">2. Conceptos a facturar</h2>
+                <span class="min-section-note">Marque los documentos a cobrar</span>
             </div>
 
-            <div class="row g-3 align-items-start">
-                <div class="col-md-2">
-                    <label class="form-label-custom" for="id_cantidad">
-                        Cantidad
-                    </label>
+            <div class="conceptos-list">
+                {% for concepto in conceptos_gastos_admin %}
+                <label
+                    class="concepto-check-card {% if concepto.codigo in form_values.conceptos %}is-selected{% endif %} {% if not puede_registrar %}is-disabled{% endif %}"
+                    for="chk_concepto_{{ concepto.codigo }}"
+                >
+                    <span class="concepto-left">
+                        <input
+                            type="checkbox"
+                            name="conceptos"
+                            id="chk_concepto_{{ concepto.codigo }}"
+                            class="chk-concepto-gasto"
+                            value="{{ concepto.codigo }}"
+                            data-monto="{{ concepto.monto_iso }}"
+                            data-nombre="{{ concepto.nombre }}"
+                            {% if concepto.codigo in form_values.conceptos %}checked{% endif %}
+                            {% if not puede_registrar %}disabled{% endif %}
+                        >
+                        <span class="concepto-name">{{ concepto.nombre }}</span>
+                    </span>
+                    <span class="concepto-price">Q {{ concepto.monto_fmt }}</span>
+                </label>
+                {% endfor %}
+            </div>
+            <div class="field-error-msg mb-3" data-error-for="conceptos"></div>
+
+            <div class="row g-3">
+                <div class="col-4 col-md-2">
+                    <label class="min-label" for="id_cantidad">Cant.</label>
                     <input
                         type="number"
                         name="cantidad"
                         id="id_cantidad"
-                        class="form-control glass-input readonly-pill-input text-center"
+                        class="form-control min-input min-input-readonly text-center"
                         value="1"
                         readonly
+                        tabindex="-1"
                     >
                 </div>
 
-                <div class="col-md-6">
-                    <label class="form-label-custom" for="id_descripcion">
-                        Descripción <span class="req">*</span>
+                <div class="col-8 col-md-6">
+                    <label class="min-label" for="id_descripcion">
+                        Descripción en factura <span class="req">*</span>
                     </label>
                     <input
                         type="text"
                         name="descripcion"
                         id="id_descripcion"
-                        class="form-control glass-input"
+                        class="form-control min-input"
                         value="{{ form_values.descripcion }}"
                         required
                         {% if not puede_registrar %}disabled{% endif %}
                     >
-                    <small class="text-muted d-block mt-1">
-                        Concepto que aparecerá en el detalle de la factura FEL y del desembolso.
-                    </small>
                     <div class="field-error-msg" data-error-for="descripcion"></div>
                 </div>
 
-                <div class="col-md-4">
-                    <label class="form-label-custom" for="id_precio">
-                        Monto Gastos Administrativos <span class="req">*</span>
+                <div class="col-12 col-md-4">
+                    <label class="min-label" for="id_precio">
+                        Total gastos administrativos
                     </label>
                     <div class="input-group">
-                        <span class="input-group-text glass-addon">Q</span>
+                        <span class="input-group-text min-addon">Q</span>
                         <input
                             type="number"
                             name="precio"
                             id="id_precio"
-                            class="form-control glass-input with-addon"
-                            value="{{ form_values.precio }}"
-                            min="0.01"
+                            class="form-control min-input min-input-readonly"
+                            value="{{ form_values.precio|default:'0.00' }}"
+                            min="0.00"
                             max="{{ monto_pendiente_iso }}"
                             step="0.01"
-                            placeholder="0.00"
+                            readonly
+                            tabindex="-1"
                             required
-                            {% if not puede_registrar %}disabled{% endif %}
                         >
+                        <span class="input-group-text min-addon" title="Monto calculado automáticamente">
+                            <i class="bi bi-lock-fill"></i>
+                        </span>
                     </div>
-                    <small class="text-muted d-block mt-1">
-                        Máximo disponible: <strong>Q {{ monto_pendiente_fmt }}</strong> (IVA incluido).
-                    </small>
                     <div class="field-error-msg" data-error-for="precio"></div>
                 </div>
             </div>
 
             <div id="aviso_cf_2500" class="nit-cf-warning">
-                <i class="bi bi-info-circle-fill fs-5"></i>
-                <span>
-                    Para facturas con monto igual o superior a <strong>Q 2,500.00</strong>, SAT requiere un <strong>NIT</strong> válido en lugar de <strong>CF</strong>.
-                </span>
+                <i class="bi bi-info-circle-fill"></i>
+                <span>Para facturas desde Q 2,500.00, SAT requiere un NIT válido en lugar de CF.</span>
             </div>
         </div>
 
-        <!-- BARRA DE ACCIONES -->
-        <div class="contable-actions-bar">
-            <a href="{{ detail_credit_url }}" class="btn-glass-secondary">
-                <i class="bi bi-arrow-left"></i> Volver al Detalle del Crédito
+        <!-- RESUMEN COMPACTO EN VIVO -->
+        <div class="min-summary-strip">
+            <div>
+                <span class="min-stat-label">Total a facturar</span>
+                <span class="min-stat-val" id="kpi_monto_comision">Q 0.00</span>
+                <span class="min-stat-sub" id="kpi_desglose_iva">Base: Q 0.00 · IVA (12%): Q 0.00</span>
+            </div>
+            <div>
+                <span class="min-stat-label">Nuevo saldo a desembolsar</span>
+                <span class="min-stat-val saldo-positivo" id="kpi_nuevo_saldo">Q {{ monto_pendiente_fmt }}</span>
+                <span class="min-stat-sub" id="kpi_nuevo_saldo_sub">Saldo restante tras registrar</span>
+            </div>
+        </div>
+
+        <!-- ACCIONES -->
+        <div class="min-actions">
+            <a href="{{ detail_credit_url }}" class="min-btn-back">
+                <i class="bi bi-arrow-left"></i> Volver al crédito
             </a>
 
             <button
                 type="submit"
                 id="btnSubmitComision"
-                class="btn-glass-primary"
+                class="min-btn-submit"
                 {% if not puede_registrar %}disabled{% endif %}
             >
-                <i class="bi bi-check2-circle"></i>
+                <i class="bi bi-receipt"></i>
                 <span id="btnSubmitText">Facturar y Registrar Comisión</span>
             </button>
         </div>

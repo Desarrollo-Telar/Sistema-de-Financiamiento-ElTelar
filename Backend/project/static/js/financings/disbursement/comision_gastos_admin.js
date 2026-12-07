@@ -14,6 +14,7 @@
     const inputDescripcion = document.getElementById("id_descripcion");
     const inputPrecio = document.getElementById("id_precio");
     const btnUsarCf = document.getElementById("btn_usar_cf");
+    const checkboxesConcepto = Array.from(form.querySelectorAll(".chk-concepto-gasto"));
 
     const kpiMontoComision = document.getElementById("kpi_monto_comision");
     const kpiDesgloseIva = document.getElementById("kpi_desglose_iva");
@@ -51,6 +52,26 @@
         return limpio === "" ? "CF" : limpio;
     }
 
+    function obtenerConceptosSeleccionados() {
+        return checkboxesConcepto
+            .filter(function (chk) { return chk.checked; })
+            .map(function (chk) {
+                return {
+                    codigo: chk.value,
+                    nombre: chk.dataset.nombre || chk.value,
+                    monto: redondear(parseFloat(chk.dataset.monto || "0") || 0)
+                };
+            });
+    }
+
+    function calcularTotalConceptos() {
+        const seleccionados = obtenerConceptosSeleccionados();
+        const total = seleccionados.reduce(function (acc, item) {
+            return redondear(acc + item.monto);
+        }, 0);
+        return total;
+    }
+
     function setFieldError(fieldName, message) {
         const el = form.querySelector(`[data-error-for="${fieldName}"]`);
         const input = form.querySelector(`[name="${fieldName}"]`);
@@ -58,13 +79,13 @@
             el.textContent = message || "";
             el.classList.toggle("visible", Boolean(message));
         }
-        if (input) {
+        if (input && input.type !== "checkbox") {
             input.classList.toggle("is-invalid", Boolean(message));
         }
     }
 
     function limpiarErrores() {
-        ["nit_receptor", "nombre_receptor", "correo_receptor", "descripcion", "precio"].forEach(function (name) {
+        ["nit_receptor", "nombre_receptor", "correo_receptor", "descripcion", "conceptos", "precio"].forEach(function (name) {
             setFieldError(name, "");
         });
         ocultarBannerError();
@@ -83,8 +104,17 @@
     }
 
     function actualizarResumen() {
-        const precio = parseFloat(inputPrecio ? inputPrecio.value : "0");
-        const precioValido = !isNaN(precio) && precio > 0 ? redondear(precio) : 0;
+        checkboxesConcepto.forEach(function (chk) {
+            const card = chk.closest(".concepto-check-card");
+            if (card) {
+                card.classList.toggle("is-selected", chk.checked);
+            }
+        });
+
+        const precioValido = calcularTotalConceptos();
+        if (inputPrecio) {
+            inputPrecio.value = precioValido.toFixed(2);
+        }
 
         const base = redondear(precioValido / 1.12);
         const iva = redondear(precioValido - base);
@@ -112,6 +142,10 @@
             avisoCf2500.classList.toggle("visible", nitActual === "CF" && precioValido >= 2500);
         }
 
+        if (precioValido > 0) {
+            setFieldError("conceptos", "");
+        }
+
         if (precioValido > montoPendiente) {
             setFieldError(
                 "precio",
@@ -132,7 +166,8 @@
         const nombre = String(inputNombre.value || "").trim();
         const correo = String(inputCorreo.value || "").trim();
         const descripcion = String(inputDescripcion.value || "").trim();
-        const precio = parseFloat(inputPrecio.value || "0");
+        const seleccionados = obtenerConceptosSeleccionados();
+        const precio = calcularTotalConceptos();
 
         if (!nombre) {
             setFieldError("nombre_receptor", "El nombre del receptor es obligatorio.");
@@ -149,8 +184,8 @@
             valido = false;
         }
 
-        if (isNaN(precio) || precio <= 0) {
-            setFieldError("precio", "Ingrese un monto válido mayor a Q 0.00.");
+        if (seleccionados.length === 0 || precio <= 0) {
+            setFieldError("conceptos", "Seleccione al menos un concepto de cobro para facturar.");
             valido = false;
         } else if (redondear(precio) > redondear(montoPendiente)) {
             setFieldError(
@@ -178,6 +213,8 @@
 
         const csrfInput = form.querySelector('input[name="csrfmiddlewaretoken"]');
         const csrfToken = csrfInput ? csrfInput.value : "";
+        const seleccionados = obtenerConceptosSeleccionados();
+        const precioTotal = calcularTotalConceptos();
 
         const payload = {
             nit_receptor: normalizarNit(inputNit.value),
@@ -185,7 +222,8 @@
             correo_receptor: String(inputCorreo.value || "").trim(),
             cantidad: 1,
             descripcion: String(inputDescripcion.value || "").trim(),
-            precio: String(inputPrecio.value || "").trim()
+            conceptos: seleccionados.map(function (c) { return c.codigo; }),
+            precio: precioTotal.toFixed(2)
         };
 
         try {
@@ -281,9 +319,10 @@
         btnCerrarAlerta.addEventListener("click", ocultarBannerError);
     }
 
-    if (inputPrecio) {
-        inputPrecio.addEventListener("input", actualizarResumen);
-    }
+    checkboxesConcepto.forEach(function (chk) {
+        chk.addEventListener("change", actualizarResumen);
+    });
+
     if (inputNit) {
         inputNit.addEventListener("input", actualizarResumen);
     }
@@ -295,13 +334,17 @@
         if (!validarFormulario()) {
             mostrarBannerError(
                 "Revise los campos requeridos",
-                "Corrija los campos marcados antes de emitir la factura."
+                "Seleccione al menos un concepto de cobro y verifique los campos marcados."
             );
             return;
         }
 
-        const precioNum = redondear(parseFloat(inputPrecio.value || "0"));
+        const seleccionados = obtenerConceptosSeleccionados();
+        const precioNum = calcularTotalConceptos();
         const nuevoSaldo = redondear(montoPendiente - precioNum);
+        const listaConceptosHtml = seleccionados
+            .map(function (c) { return `${c.nombre} (${formatearQ(c.monto)})`; })
+            .join(", ");
 
         if (typeof Swal !== "undefined") {
             const confirmacion = await Swal.fire({
@@ -313,7 +356,8 @@
                     `<ul style="padding-left:1.1rem; margin-bottom:0;">`,
                     `<li><strong>NIT Receptor:</strong> ${normalizarNit(inputNit.value)}</li>`,
                     `<li><strong>Receptor:</strong> ${String(inputNombre.value || "").trim()}</li>`,
-                    `<li><strong>Concepto (x1):</strong> ${String(inputDescripcion.value || "").trim()}</li>`,
+                    `<li><strong>Descripción (x1):</strong> ${String(inputDescripcion.value || "").trim()}</li>`,
+                    `<li><strong>Conceptos seleccionados:</strong> ${listaConceptosHtml}</li>`,
                     `<li><strong>Monto a facturar:</strong> ${formatearQ(precioNum)}</li>`,
                     `<li><strong>Nuevo saldo por desembolsar:</strong> ${formatearQ(nuevoSaldo)}</li>`,
                     `</ul>`,

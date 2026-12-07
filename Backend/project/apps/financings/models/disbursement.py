@@ -33,7 +33,7 @@ class Disbursement(models.Model):
     creation_date = models.DateTimeField("Fecha de Creación", auto_now_add=True)
 
     gastos_administrativos = models.DecimalField("Gastos Administrativos", decimal_places=2, max_digits=15, default=0, null=True, blank=True)
-
+    descripcion_gastos_administrativos = models.JSONField("Descripcion de Gastos Administrativos", blank=True, null=True)
 
     
     def f_monto_credito(self):
