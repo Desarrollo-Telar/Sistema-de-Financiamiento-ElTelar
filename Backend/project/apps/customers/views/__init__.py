@@ -1,4 +1,9 @@
-from .create import add_customer, create_customer
+from .create import (
+    add_customer,
+    create_customer,
+    solicitar_codigo_omitir_evaluacion,
+    verificar_codigo_omitir_evaluacion,
+)
 
 from .delete import delete_customer, delete_customers
 

@@ -3,330 +3,751 @@
 
 {% block css %}
 <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+<link rel="stylesheet" href="{% static 'css/contable/contable_glass.css' %}">
+<style>
+    .skip-eval-card {
+        background: rgba(248, 250, 252, 0.9);
+        border: 1.5px solid rgba(203, 213, 225, 0.9);
+        border-radius: 14px;
+        padding: 1.15rem 1.25rem;
+        transition: all 0.25s ease;
+    }
+    .skip-eval-card.is-active {
+        border-color: rgba(164, 22, 26, 0.45);
+        background: rgba(255, 255, 255, 0.96);
+        box-shadow: 0 8px 22px rgba(164, 22, 26, 0.08);
+    }
+    .skip-eval-card.is-verified {
+        border-color: rgba(5, 150, 105, 0.5);
+        background: rgba(236, 253, 245, 0.72);
+        box-shadow: 0 8px 22px rgba(5, 150, 105, 0.1);
+    }
+    .skip-eval-toggle {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 1rem;
+        cursor: pointer;
+    }
+    .skip-eval-toggle .form-check-input {
+        width: 2.75rem;
+        height: 1.45rem;
+        cursor: pointer;
+        margin-top: 0.1rem;
+        flex-shrink: 0;
+    }
+    .skip-eval-toggle .form-check-input:checked {
+        background-color: var(--brand-red-dark);
+        border-color: var(--brand-red-dark);
+    }
+    .skip-eval-card.is-verified .skip-eval-toggle .form-check-input:checked {
+        background-color: var(--emerald-600);
+        border-color: var(--emerald-600);
+    }
+    .code-verify-panel {
+        margin-top: 1rem;
+        padding-top: 1rem;
+        border-top: 1px dashed rgba(148, 163, 184, 0.65);
+    }
+    .code-input-otp {
+        letter-spacing: 0.35em;
+        font-size: 1.15rem !important;
+        font-weight: 700;
+        text-align: center;
+        font-family: 'Courier New', monospace;
+    }
+    .status-locked-select:disabled {
+        background: #f1f5f9 !important;
+        color: #64748b !important;
+        cursor: not-allowed;
+        opacity: 0.85;
+    }
+    .maps-url-box {
+        background: rgba(248, 250, 252, 0.85);
+        border: 1.5px solid rgba(203, 213, 225, 0.85);
+        border-radius: 14px;
+        padding: 1rem 1.15rem;
+    }
+    .maps-url-box .input-group input.form-control {
+        border-radius: 0 !important;
+    }
+    .maps-coords-badge {
+        display: none;
+        align-items: center;
+        gap: 0.35rem;
+        font-size: 0.78rem;
+        font-weight: 700;
+        padding: 0.25rem 0.7rem;
+        border-radius: 999px;
+    }
+    .maps-coords-badge.visible {
+        display: inline-flex;
+    }
+    .helper-inline-link {
+        font-size: 0.8rem;
+        font-weight: 700;
+        color: var(--brand-red-dark);
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        margin-top: 0.35rem;
+    }
+    .helper-inline-link:hover {
+        text-decoration: underline;
+        color: var(--brand-red-deep);
+    }
+</style>
 {% endblock %}
 
 {% block content %}
-<div class="container mt-4">
-    <div class="row">
-        <div class="col-md-12">
-            <div class="card shadow">
-                <div class="card-header bg-dark text-white">
-                    <h3 class="mb-0">
-                        <i class="fas fa-user-plus"></i>
-                        {% if form_cliente.instance.pk %}
-                            Editar Cliente
-                        {% else %}
-                            Registrar Nuevo Cliente
-                        {% endif %}
-                    </h3>
+<div class="contable-wrapper">
+
+    <!-- ========================================== -->
+    <!-- HEADER BANNER (BLANCO SÓLIDO)              -->
+    <!-- ========================================== -->
+    <div class="contable-header-banner">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <div class="contable-breadcrumb">
+                    <a href="{% url 'customers:customers' %}">Clientes</a>
+                    <span>/</span>
+                    <span>{% if form_cliente.instance.pk %}Editar Cliente{% else %}Registrar Nuevo Cliente{% endif %}</span>
                 </div>
-                <div class="card-body">
-                    <form method="post" enctype="multipart/form-data" autocomplete="off">
-                        {% csrf_token %}
-                        
-                        <!-- Mensajes de error generales -->
-                        {% if form_cliente.non_field_errors %}
-                            <div class="alert alert-danger alert-dismissible fade show" role="alert">
-                                {{ form_cliente.non_field_errors }}
-                                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                            </div>
+                <span class="badge bg-white text-dark fw-bold px-3 py-1 mb-2 rounded-pill" style="font-size: 0.74rem; letter-spacing: 0.05em;">
+                    <i class="bi bi-person-plus-fill text-danger me-1"></i> MÓDULO DE CLIENTES · REGISTRO
+                </span>
+                <h1 class="contable-header-title">
+                    {% if form_cliente.instance.pk %}Editar Cliente{% else %}Registrar Nuevo Cliente{% endif %}
+                </h1>
+                <p class="contable-header-subtitle">
+                    {% if sucursal_actual %}
+                        <i class="bi bi-building me-1"></i> Sucursal: <strong>{{ sucursal_actual.nombre }}</strong>
+                        &nbsp;|&nbsp;
+                    {% endif %}
+                    <i class="bi bi-person-circle me-1"></i> Usuario: <strong>{{ request.user.get_full_name|default:request.user.username }}</strong>
+                    {% if request.user.rol %}
+                        &nbsp;|&nbsp;
+                        <i class="bi bi-shield-check me-1"></i> Rol: <strong>{{ request.user.rol.role_name }}</strong>
+                    {% endif %}
+                </p>
+            </div>
+
+            <div class="contable-summary-box">
+                <span class="contable-summary-label">
+                    <i class="bi bi-flag me-1"></i> Estado Inicial del Cliente
+                </span>
+                <span class="contable-summary-value" id="header_estado_cliente">
+                    {{ form_cliente.status.value|default:'Posible Cliente' }}
+                </span>
+                <span class="contable-summary-sub" id="header_evaluacion_texto">
+                    {% if es_asesor %}
+                        {% if skip_eval_autorizado and skip_eval_enabled_post %}
+                            Sin evaluación previa (Autorizado)
+                        {% else %}
+                            Con evaluación previa requerida
                         {% endif %}
+                    {% else %}
+                        Asignación directa según rol
+                    {% endif %}
+                </span>
+            </div>
+        </div>
+    </div>
 
-                        <!-- Sección: Información Personal -->
-                        <div class="section-divider mb-4">
-                            <h5 class="text-dark border-bottom pb-2">
-                                <i class="fas fa-user"></i> Información Personal
-                            </h5>
-                        </div>
+    <!-- ========================================== -->
+    <!-- BANNER DE ERRORES DE VALIDACIÓN            -->
+    <!-- ========================================== -->
+    {% if form_cliente.errors or form_direccion.errors %}
+    <div class="glass-alert-error animate-fade-in" role="alert">
+        <div class="fw-bold d-flex align-items-center gap-2">
+            <i class="bi bi-exclamation-octagon-fill fs-5"></i>
+            <span>No se pudo guardar el cliente. Revise los siguientes campos:</span>
+        </div>
+        <ul>
+            {% for error in form_cliente.non_field_errors %}
+                <li>{{ error }}</li>
+            {% endfor %}
+            {% for field in form_cliente %}
+                {% for error in field.errors %}
+                    <li><strong>{{ field.label }}:</strong> {{ error }}</li>
+                {% endfor %}
+            {% endfor %}
+            {% for error in form_direccion.non_field_errors %}
+                <li>{{ error }}</li>
+            {% endfor %}
+            {% for field in form_direccion %}
+                {% for error in field.errors %}
+                    <li><strong>{{ field.label }}:</strong> {{ error }}</li>
+                {% endfor %}
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
 
-                        <div class="row">
-                            <div class="col-md-6 mb-3">
-                                <label for="{{ form_cliente.first_name.id_for_label }}" class="form-label">
-                                    {{ form_cliente.first_name.label }}
-                                </label>
-                                {{ form_cliente.first_name }}
-                                {% if form_cliente.first_name.errors %}
-                                    <div class="text-danger small">{{ form_cliente.first_name.errors }}</div>
-                                {% endif %}
-                            </div>
+    <!-- ========================================== -->
+    <!-- FORMULARIO PRINCIPAL                       -->
+    <!-- ========================================== -->
+    <form
+        method="post"
+        enctype="multipart/form-data"
+        autocomplete="off"
+        id="frmRegistroCliente"
+        class="contable-glass-form"
+        data-es-asesor="{% if es_asesor %}true{% else %}false{% endif %}"
+        data-skip-autorizado="{% if skip_eval_autorizado %}true{% else %}false{% endif %}"
+        data-url-enviar-codigo="{{ url_enviar_codigo }}"
+        data-url-verificar-codigo="{{ url_verificar_codigo }}"
+    >
+        {% csrf_token %}
 
-                            <div class="col-md-6 mb-3">
-                                <label for="{{ form_cliente.last_name.id_for_label }}" class="form-label">
-                                    {{ form_cliente.last_name.label }}
-                                </label>
-                                {{ form_cliente.last_name }}
-                                {% if form_cliente.last_name.errors %}
-                                    <div class="text-danger small">{{ form_cliente.last_name.errors }}</div>
-                                {% endif %}
-                            </div>
-                        </div>
+        <!-- ====================================== -->
+        <!-- PANEL 1: INFORMACIÓN PERSONAL          -->
+        <!-- ====================================== -->
+        <div class="glass-panel">
+            <div class="section-header">
+                <h2 class="section-title">
+                    <span class="section-icon-badge"><i class="bi bi-person-fill"></i></span>
+                    Información Personal
+                </h2>
+                <span class="status-pill status-neutral">Datos generales del solicitante</span>
+            </div>
 
-                        <div class="row">
-                            <div class="col-md-4 mb-3">
-                                <label for="{{ form_cliente.gender.id_for_label }}" class="form-label">
-                                    {{ form_cliente.gender.label }}
-                                </label>
-                                {{ form_cliente.gender }}
-                                {% if form_cliente.gender.errors %}
-                                    <div class="text-danger small">{{ form_cliente.gender.errors }}</div>
-                                {% endif %}
-                            </div>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label for="{{ form_cliente.first_name.id_for_label }}" class="form-label-custom">
+                        {{ form_cliente.first_name.label }}
+                    </label>
+                    {{ form_cliente.first_name }}
+                    {% if form_cliente.first_name.errors %}
+                        <div class="field-error-msg visible">{{ form_cliente.first_name.errors.0 }}</div>
+                    {% endif %}
+                </div>
 
-                            <div class="col-md-4 mb-3">
-                                <label for="{{ form_cliente.date_birth.id_for_label }}" class="form-label">
-                                    {{ form_cliente.date_birth.label }}
-                                </label>
-                                {{ form_cliente.date_birth }}
-                                {% if form_cliente.date_birth.errors %}
-                                    <div class="text-danger small">{{ form_cliente.date_birth.errors }}</div>
-                                {% endif %}
-                            </div>
+                <div class="col-md-6">
+                    <label for="{{ form_cliente.last_name.id_for_label }}" class="form-label-custom">
+                        {{ form_cliente.last_name.label }}
+                    </label>
+                    {{ form_cliente.last_name }}
+                    {% if form_cliente.last_name.errors %}
+                        <div class="field-error-msg visible">{{ form_cliente.last_name.errors.0 }}</div>
+                    {% endif %}
+                </div>
 
-                            <div class="col-md-4 mb-3">
-                                <label for="{{ form_cliente.place_birth.id_for_label }}" class="form-label">
-                                    {{ form_cliente.place_birth.label }}
-                                </label>
-                                {{ form_cliente.place_birth }}
-                                {% if form_cliente.place_birth.errors %}
-                                    <div class="text-danger small">{{ form_cliente.place_birth.errors }}</div>
-                                {% endif %}
-                            </div>
-                        </div>
+                <div class="col-md-4">
+                    <label for="{{ form_cliente.gender.id_for_label }}" class="form-label-custom">
+                        {{ form_cliente.gender.label }}
+                    </label>
+                    {{ form_cliente.gender }}
+                    {% if form_cliente.gender.errors %}
+                        <div class="field-error-msg visible">{{ form_cliente.gender.errors.0 }}</div>
+                    {% endif %}
+                </div>
 
-                        <div class="row">
-                            <div class="col-md-6 mb-3">
-                                <label for="{{ form_cliente.marital_status.id_for_label }}" class="form-label">
-                                    {{ form_cliente.marital_status.label }}
-                                </label>
-                                {{ form_cliente.marital_status }}
-                                {% if form_cliente.marital_status.errors %}
-                                    <div class="text-danger small">{{ form_cliente.marital_status.errors }}</div>
-                                {% endif %}
-                            </div>
+                <div class="col-md-4">
+                    <label for="{{ form_cliente.date_birth.id_for_label }}" class="form-label-custom">
+                        {{ form_cliente.date_birth.label }}
+                    </label>
+                    {{ form_cliente.date_birth }}
+                    {% if form_cliente.date_birth.errors %}
+                        <div class="field-error-msg visible">{{ form_cliente.date_birth.errors.0 }}</div>
+                    {% endif %}
+                </div>
 
-                            <div class="col-md-6 mb-3">
-                                <label for="{{ form_cliente.profession_trade.id_for_label }}" class="form-label">
-                                    {{ form_cliente.profession_trade.label }}
-                                </label>
-                                {{ form_cliente.profession_trade }}
-                                {% if form_cliente.profession_trade.errors %}
-                                    <div class="text-danger small">{{ form_cliente.profession_trade.errors }}</div>
-                                {% endif %}
-                            </div>
-                        </div>
+                <div class="col-md-4">
+                    <label for="{{ form_cliente.place_birth.id_for_label }}" class="form-label-custom">
+                        {{ form_cliente.place_birth.label }}
+                    </label>
+                    {{ form_cliente.place_birth }}
+                    {% if form_cliente.place_birth.errors %}
+                        <div class="field-error-msg visible">{{ form_cliente.place_birth.errors.0 }}</div>
+                    {% endif %}
+                </div>
 
-                        <!-- Sección: Identificación -->
-                        <div class="section-divider mb-4 mt-4">
-                            <h5 class="text-dark border-bottom pb-2">
-                                <i class="fas fa-id-card"></i> Identificación
-                            </h5>
-                        </div>
+                <div class="col-md-6">
+                    <label for="{{ form_cliente.marital_status.id_for_label }}" class="form-label-custom">
+                        {{ form_cliente.marital_status.label }}
+                    </label>
+                    {{ form_cliente.marital_status }}
+                    {% if form_cliente.marital_status.errors %}
+                        <div class="field-error-msg visible">{{ form_cliente.marital_status.errors.0 }}</div>
+                    {% endif %}
+                </div>
 
-                        <div class="row">
-                            <div class="col-md-3 mb-3">
-                                <label for="{{ form_cliente.type_identification.id_for_label }}" class="form-label">
-                                    {{ form_cliente.type_identification.label }}
-                                </label>
-                                {{ form_cliente.type_identification }}
-                                {% if form_cliente.type_identification.errors %}
-                                    <div class="text-danger small">{{ form_cliente.type_identification.errors }}</div>
-                                {% endif %}
-                            </div>
-
-                            <div class="col-md-3 mb-3">
-                                <label for="{{ form_cliente.identification_number.id_for_label }}" class="form-label">
-                                    {{ form_cliente.identification_number.label }}
-                                </label>
-                                {{ form_cliente.identification_number }}
-                                {% if form_cliente.identification_number.errors %}
-                                    <div class="text-danger small">{{ form_cliente.identification_number.errors }}</div>
-                                {% endif %}
-                            </div>
-                            <div class="col-md-3 mb-3">
-                                <label for="{{ form_cliente.identification_number.id_for_label }}" class="form-label">
-                                    {{ form_cliente.fehca_vencimiento_de_tipo_identificacion.label }}
-                                </label>
-                                {{ form_cliente.fehca_vencimiento_de_tipo_identificacion }}
-                                {% if form_cliente.fehca_vencimiento_de_tipo_identificacion.errors %}
-                                    <div class="text-danger small">{{ form_cliente.fehca_vencimiento_de_tipo_identificacion.errors }}</div>
-                                {% endif %}
-                            </div>
-
-                            <div class="col-md-3 mb-3">
-                                <label for="{{ form_cliente.number_nit.id_for_label }}" class="form-label">
-                                    {{ form_cliente.number_nit.label }}
-                                </label>
-                                {{ form_cliente.number_nit }}
-                                {% if form_cliente.number_nit.errors %}
-                                    <div class="text-danger small">{{ form_cliente.number_nit.errors }}</div>
-                                {% endif %}
-                            </div>
-                        </div>
-
-                        <div class="row">
-                            <div class="col-md-6 mb-3">
-                                <label for="{{ form_cliente.lugar_emision_tipo_identificacion_departamento.id_for_label }}" class="form-label">
-                                    {{ form_cliente.lugar_emision_tipo_identificacion_departamento.label }}
-                                </label>
-                                {{ form_cliente.lugar_emision_tipo_identificacion_departamento }}
-                                {% if form_cliente.lugar_emision_tipo_identificacion_departamento.errors %}
-                                    <div class="text-danger small">{{ form_cliente.lugar_emision_tipo_identificacion_departamento.errors }}</div>
-                                {% endif %}
-                            </div>
-
-                            <div class="col-md-6 mb-3">
-                                <label for="{{ form_cliente.lugar_emision_tipo_identificacion_municipio.id_for_label }}" class="form-label">
-                                    {{ form_cliente.lugar_emision_tipo_identificacion_municipio.label }}
-                                </label>
-                                {{ form_cliente.lugar_emision_tipo_identificacion_municipio }}
-                                {% if form_cliente.lugar_emision_tipo_identificacion_municipio.errors %}
-                                    <div class="text-danger small">{{ form_cliente.lugar_emision_tipo_identificacion_municipio.errors }}</div>
-                                {% endif %}
-                                <a href="{% url 'addresses:crear_municipio'%}">Agregar Nuevo Municipio</a>
-                            </div>
-                        </div>
-
-                        <!-- Sección: Información de Contacto y Adicional -->
-                        <div class="section-divider mb-4 mt-4">
-                            <h5 class="text-dark border-bottom pb-2">
-                                <i class="fas fa-phone"></i> Información de Contacto
-                            </h5>
-                        </div>
-
-                        <div class="row">
-                            <div class="col-md-4 mb-3">
-                                <label for="{{ form_cliente.email.id_for_label }}" class="form-label">
-                                    {{ form_cliente.email.label }}
-                                </label>
-                                {{ form_cliente.email }}
-                                {% if form_cliente.email.errors %}
-                                    <div class="text-danger small">{{ form_cliente.email.errors }}</div>
-                                {% endif %}
-                            </div>
-
-                            <div class="col-md-4 mb-3">
-                                <label for="{{ form_cliente.telephone.id_for_label }}" class="form-label">
-                                    {{ form_cliente.telephone.label }}
-                                </label>
-                                {{ form_cliente.telephone }}
-                                {% if form_cliente.telephone.errors %}
-                                    <div class="text-danger small">{{ form_cliente.telephone.errors }}</div>
-                                {% endif %}
-                            </div>
-
-                            <div class="col-md-4 mb-3">
-                                <label for="{{ form_cliente.nationality.id_for_label }}" class="form-label">
-                                    {{ form_cliente.nationality.label }}
-                                </label>
-                                {{ form_cliente.nationality }}
-                                {% if form_cliente.nationality.errors %}
-                                    <div class="text-danger small">{{ form_cliente.nationality.errors }}</div>
-                                {% endif %}
-                            </div>
-                        </div>
-
-                        <div class="row">
-                            <div class="col-md-6 mb-3">
-                                <label for="{{ form_cliente.immigration_status_id.id_for_label }}" class="form-label">
-                                    {{ form_cliente.immigration_status_id.label }}
-                                </label>
-                                {{ form_cliente.immigration_status_id }}
-                                {% if form_cliente.immigration_status_id.errors %}
-                                    <div class="text-danger small">{{ form_cliente.immigration_status_id.errors }}</div>
-                                {% endif %}
-                            </div>
-
-                            <div class="col-md-6 mb-3">
-                                <label for="{{ form_cliente.person_type.id_for_label }}" class="form-label">
-                                    {{ form_cliente.person_type.label }}
-                                </label>
-                                {{ form_cliente.person_type }}
-                                {% if form_cliente.person_type.errors %}
-                                    <div class="text-danger small">{{ form_cliente.person_type.errors }}</div>
-                                {% endif %}
-                            </div>
-                        </div>
-
-                        <!-- Sección: Información Administrativa -->
-                         {% if request.user.rol.role_name != 'Asesor de Crédito'%}
-                        <div class="section-divider mb-4 mt-4">
-                            <h5 class="text-dark border-bottom pb-2">
-                                <i class="fas fa-briefcase"></i> Información Administrativa
-                            </h5>
-                        </div>
-                        {% endif %}
-
-
-                        <div class="row">
-                            <div class="col-md-6 mb-3">
-                                <label for="{{ form_cliente.new_asesor_credito.id_for_label }}" class="form-label">
-                                    {{ form_cliente.new_asesor_credito.label }}
-                                </label>
-                                {{ form_cliente.new_asesor_credito }}
-                                {% if form_cliente.new_asesor_credito.errors %}
-                                    <div class="text-danger small">{{ form_cliente.new_asesor_credito.errors }}</div>
-                                {% endif %}
-                            </div>
-
-                            <div class="col-md-6 mb-3">
-                                <label for="{{ form_cliente.status.id_for_label }}" class="form-label">
-                                    {{ form_cliente.status.label }}
-                                </label>
-                                {{ form_cliente.status }}
-                                {% if form_cliente.status.errors %}
-                                    <div class="text-danger small">{{ form_cliente.status.errors }}</div>
-                                {% endif %}
-                            </div>
-                        </div>
-                        <div class="section-divider mb-4 mt-4">
-                            <h5 class="text-dark border-bottom pb-2">
-                                <i class="fas fa-briefcase"></i> Dirección Personal                                
-                            </h5>
-                            <a href="{% url 'addresses:crear_municipio'%}">Agregar Nuevo Municipio</a>
-                        </div>
-                        <div class="row">
-                            {% for field in form_direccion %}
-
-                            <div class="form-group" style="margin-top: 0.5rem;">
-                                <label for="{{ field.id_for_label }}" class="form-label fw-bold">
-                                    {{ field.label }}
-                                </label>
-                                {{ field }}
-                                {% if field.errors %}
-                                {{ field.errors }}
-                                {% endif %}
-                            </div>
-                            <br />
-
-                            {% endfor %}
-
-                        </div>
-
-                        <!-- Botones de acción -->
-                        <div class="row mt-4">
-                            <div class="col-12">
-                                <hr>
-                                <div class="d-flex justify-content-between">
-                                    <button onclick="window.history.back()" type="button" class="btn_cancel"><i class="fas fa-arrow-left"></i> Cancelar</button>
-                                    
-                                    <button type="submit" class="btn_guardar">
-                                        <i class="fas fa-save"></i>
-                                        {% if form_cliente.instance.pk %}
-                                            Actualizar Cliente
-                                        {% else %}
-                                            Guardar Cliente
-                                        {% endif %}
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    </form>
+                <div class="col-md-6">
+                    <label for="{{ form_cliente.profession_trade.id_for_label }}" class="form-label-custom">
+                        {{ form_cliente.profession_trade.label }}
+                    </label>
+                    {{ form_cliente.profession_trade }}
+                    {% if form_cliente.profession_trade.errors %}
+                        <div class="field-error-msg visible">{{ form_cliente.profession_trade.errors.0 }}</div>
+                    {% endif %}
                 </div>
             </div>
         </div>
 
-    </div>
-    
+        <!-- ====================================== -->
+        <!-- PANEL 2: IDENTIFICACIÓN                -->
+        <!-- ====================================== -->
+        <div class="glass-panel">
+            <div class="section-header">
+                <h2 class="section-title">
+                    <span class="section-icon-badge badge-sky"><i class="bi bi-person-vcard-fill"></i></span>
+                    Identificación y Emisión
+                </h2>
+                <span class="status-pill status-info">Documento oficial y NIT</span>
+            </div>
+
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label for="{{ form_cliente.type_identification.id_for_label }}" class="form-label-custom">
+                        {{ form_cliente.type_identification.label }}
+                    </label>
+                    {{ form_cliente.type_identification }}
+                    {% if form_cliente.type_identification.errors %}
+                        <div class="field-error-msg visible">{{ form_cliente.type_identification.errors.0 }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="col-md-3">
+                    <label for="{{ form_cliente.identification_number.id_for_label }}" class="form-label-custom">
+                        {{ form_cliente.identification_number.label }}
+                    </label>
+                    {{ form_cliente.identification_number }}
+                    {% if form_cliente.identification_number.errors %}
+                        <div class="field-error-msg visible">{{ form_cliente.identification_number.errors.0 }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="col-md-3">
+                    <label for="{{ form_cliente.fehca_vencimiento_de_tipo_identificacion.id_for_label }}" class="form-label-custom">
+                        {{ form_cliente.fehca_vencimiento_de_tipo_identificacion.label }}
+                    </label>
+                    {{ form_cliente.fehca_vencimiento_de_tipo_identificacion }}
+                    {% if form_cliente.fehca_vencimiento_de_tipo_identificacion.errors %}
+                        <div class="field-error-msg visible">{{ form_cliente.fehca_vencimiento_de_tipo_identificacion.errors.0 }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="col-md-3">
+                    <label for="{{ form_cliente.number_nit.id_for_label }}" class="form-label-custom">
+                        {{ form_cliente.number_nit.label }}
+                    </label>
+                    {{ form_cliente.number_nit }}
+                    {% if form_cliente.number_nit.errors %}
+                        <div class="field-error-msg visible">{{ form_cliente.number_nit.errors.0 }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="col-md-6">
+                    <label for="{{ form_cliente.lugar_emision_tipo_identificacion_departamento.id_for_label }}" class="form-label-custom">
+                        {{ form_cliente.lugar_emision_tipo_identificacion_departamento.label }}
+                    </label>
+                    {{ form_cliente.lugar_emision_tipo_identificacion_departamento }}
+                    {% if form_cliente.lugar_emision_tipo_identificacion_departamento.errors %}
+                        <div class="field-error-msg visible">{{ form_cliente.lugar_emision_tipo_identificacion_departamento.errors.0 }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="col-md-6">
+                    <label for="{{ form_cliente.lugar_emision_tipo_identificacion_municipio.id_for_label }}" class="form-label-custom">
+                        {{ form_cliente.lugar_emision_tipo_identificacion_municipio.label }}
+                    </label>
+                    {{ form_cliente.lugar_emision_tipo_identificacion_municipio }}
+                    {% if form_cliente.lugar_emision_tipo_identificacion_municipio.errors %}
+                        <div class="field-error-msg visible">{{ form_cliente.lugar_emision_tipo_identificacion_municipio.errors.0 }}</div>
+                    {% endif %}
+                    <a href="{% url 'addresses:crear_municipio' %}" class="helper-inline-link">
+                        <i class="bi bi-plus-circle"></i> Agregar Nuevo Municipio
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- ====================================== -->
+        <!-- PANEL 3: CONTACTO Y PERFIL             -->
+        <!-- ====================================== -->
+        <div class="glass-panel">
+            <div class="section-header">
+                <h2 class="section-title">
+                    <span class="section-icon-badge badge-emerald"><i class="bi bi-telephone-fill"></i></span>
+                    Información de Contacto y Perfil
+                </h2>
+                <span class="status-pill status-success">Comunicación y estatus migratorio</span>
+            </div>
+
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label for="{{ form_cliente.email.id_for_label }}" class="form-label-custom">
+                        {{ form_cliente.email.label }}
+                    </label>
+                    {{ form_cliente.email }}
+                    {% if form_cliente.email.errors %}
+                        <div class="field-error-msg visible">{{ form_cliente.email.errors.0 }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="col-md-4">
+                    <label for="{{ form_cliente.telephone.id_for_label }}" class="form-label-custom">
+                        {{ form_cliente.telephone.label }}
+                    </label>
+                    {{ form_cliente.telephone }}
+                    {% if form_cliente.telephone.errors %}
+                        <div class="field-error-msg visible">{{ form_cliente.telephone.errors.0 }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="col-md-4">
+                    <label for="{{ form_cliente.nationality.id_for_label }}" class="form-label-custom">
+                        {{ form_cliente.nationality.label }}
+                    </label>
+                    {{ form_cliente.nationality }}
+                    {% if form_cliente.nationality.errors %}
+                        <div class="field-error-msg visible">{{ form_cliente.nationality.errors.0 }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="col-md-6">
+                    <label for="{{ form_cliente.immigration_status_id.id_for_label }}" class="form-label-custom">
+                        {{ form_cliente.immigration_status_id.label }}
+                    </label>
+                    {{ form_cliente.immigration_status_id }}
+                    {% if form_cliente.immigration_status_id.errors %}
+                        <div class="field-error-msg visible">{{ form_cliente.immigration_status_id.errors.0 }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="col-md-6">
+                    <label for="{{ form_cliente.person_type.id_for_label }}" class="form-label-custom">
+                        {{ form_cliente.person_type.label }}
+                    </label>
+                    {{ form_cliente.person_type }}
+                    {% if form_cliente.person_type.errors %}
+                        <div class="field-error-msg visible">{{ form_cliente.person_type.errors.0 }}</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- ====================================== -->
+        <!-- PANEL 4: INFORMACIÓN ADMINISTRATIVA    -->
+        <!-- ====================================== -->
+        <div class="glass-panel">
+            <div class="section-header">
+                <h2 class="section-title">
+                    <span class="section-icon-badge badge-amber"><i class="bi bi-briefcase-fill"></i></span>
+                    Información Administrativa y Estado del Cliente
+                </h2>
+                {% if es_asesor %}
+                    <span class="status-pill status-warning" id="badge_estado_autorizacion">
+                        {% if skip_eval_autorizado and skip_eval_enabled_post %}
+                            <i class="bi bi-unlock-fill"></i> Código verificado
+                        {% else %}
+                            <i class="bi bi-lock-fill"></i> Evaluación previa estándar
+                        {% endif %}
+                    </span>
+                {% else %}
+                    <span class="status-pill status-success">
+                        <i class="bi bi-check2-circle"></i> Control administrativo habilitado
+                    </span>
+                {% endif %}
+            </div>
+
+            {% if es_asesor %}
+                <!-- SOLO HABILITADO PARA ROL ASESOR DE CRÉDITO -->
+                <input type="hidden" name="skip_eval_enabled" id="id_skip_eval_enabled" value="{% if skip_eval_enabled_post and skip_eval_autorizado %}1{% else %}0{% endif %}">
+                <input type="hidden" name="skip_eval_token" id="id_skip_eval_token" value="{{ skip_eval_token }}">
+
+                {% if asesor_autenticado %}
+                <div class="mb-3 p-3 rounded-3 bg-white border d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <div class="small text-muted">
+                        <i class="bi bi-person-check-fill text-danger me-1"></i>
+                        Asesor asignado automáticamente:
+                        <strong class="text-dark">{{ asesor_autenticado }}</strong>
+                    </div>
+                    <span class="status-pill status-neutral">Asesor de Crédito</span>
+                </div>
+                {% elif form_cliente.new_asesor_credito %}
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label for="{{ form_cliente.new_asesor_credito.id_for_label }}" class="form-label-custom">
+                            {{ form_cliente.new_asesor_credito.label }}
+                        </label>
+                        {{ form_cliente.new_asesor_credito }}
+                        {% if form_cliente.new_asesor_credito.errors %}
+                            <div class="field-error-msg visible">{{ form_cliente.new_asesor_credito.errors.0 }}</div>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endif %}
+
+                <!-- TARJETA DE OMITIR EVALUACIÓN PREVIA CON CÓDIGO -->
+                <div class="skip-eval-card {% if skip_eval_autorizado and skip_eval_enabled_post %}is-verified{% endif %}" id="cardSkipEval">
+                    <label class="skip-eval-toggle form-check form-switch mb-0 ps-0" for="chkOmitirEvaluacion">
+                        <div>
+                            <div class="fw-bold text-dark d-flex align-items-center gap-2">
+                                <i class="bi bi-shield-lock-fill text-danger"></i>
+                                <span>Ya no se necesita realizar una evaluación previa</span>
+                            </div>
+                            <p class="small text-muted mb-0 mt-1">
+                                Al activar esta opción, se enviará automáticamente un código de autorización a los
+                                <strong>Administradores</strong> y al <strong>Programador</strong>. Al ingresar el código
+                                correcto se habilitará la selección del <strong>Estado del Cliente</strong>.
+                            </p>
+                        </div>
+                        <input
+                            class="form-check-input ms-0"
+                            type="checkbox"
+                            role="switch"
+                            id="chkOmitirEvaluacion"
+                            {% if skip_eval_autorizado and skip_eval_enabled_post %}checked{% endif %}
+                        >
+                    </label>
+
+                    <!-- PANEL DE ENVÍO Y VERIFICACIÓN DE CÓDIGO -->
+                    <div id="panelVerificacionCodigo" class="code-verify-panel" style="{% if not skip_eval_autorizado or not skip_eval_enabled_post %}display: none;{% endif %}">
+                        <div id="codigoFeedbackBox" class="alert alert-info py-2 px-3 small mb-3" style="display: none;"></div>
+
+                        <div id="bloqueInputCodigo" style="{% if skip_eval_autorizado and skip_eval_enabled_post %}display: none;{% endif %}">
+                            <div class="row g-2 align-items-end">
+                                <div class="col-sm-6 col-md-5">
+                                    <label for="id_codigo_autorizacion" class="form-label-custom">
+                                        Código de Autorización (6 dígitos) <span class="req">*</span>
+                                    </label>
+                                    <input
+                                        type="text"
+                                        id="id_codigo_autorizacion"
+                                        class="form-control glass-input code-input-otp"
+                                        maxlength="6"
+                                        inputmode="numeric"
+                                        placeholder="000000"
+                                        autocomplete="one-time-code"
+                                    >
+                                </div>
+                                <div class="col-sm-6 col-md-7 d-flex flex-wrap gap-2">
+                                    <button type="button" id="btnVerificarCodigo" class="btn-glass-emerald">
+                                        <i class="bi bi-check2-circle"></i>
+                                        <span>Verificar Código</span>
+                                    </button>
+                                    <button type="button" id="btnReenviarCodigo" class="btn-glass-secondary">
+                                        <i class="bi bi-arrow-clockwise"></i>
+                                        <span id="btnReenviarTexto">Reenviar Código</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="bloqueCodigoVerificado" class="alert alert-success py-2 px-3 small mb-0 d-flex align-items-center gap-2" style="{% if not skip_eval_autorizado or not skip_eval_enabled_post %}display: none !important;{% endif %}">
+                            <i class="bi bi-patch-check-fill fs-5"></i>
+                            <span>
+                                <strong>Autorización confirmada.</strong> Ya puede elegir el estado del cliente para este registro.
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SELECTOR DE STATUS DEL CLIENTE (BLOQUEADO HASTA VALIDAR CÓDIGO) -->
+                <div class="row g-3 mt-2">
+                    <div class="col-md-6">
+                        <label for="{{ form_cliente.status.id_for_label }}" class="form-label-custom d-flex align-items-center justify-content-between">
+                            <span>{{ form_cliente.status.label }}</span>
+                            <span class="small fw-semibold text-muted" id="lblEstadoBloqueoStatus">
+                                {% if skip_eval_autorizado and skip_eval_enabled_post %}
+                                    <i class="bi bi-unlock text-success"></i> Habilitado
+                                {% else %}
+                                    <i class="bi bi-lock text-secondary"></i> Se guardará como "Posible Cliente"
+                                {% endif %}
+                            </span>
+                        </label>
+                        <select
+                            name="{{ form_cliente.status.html_name }}"
+                            id="{{ form_cliente.status.id_for_label }}"
+                            class="form-select glass-select status-locked-select"
+                            {% if not skip_eval_autorizado or not skip_eval_enabled_post %}disabled{% endif %}
+                        >
+                            {% for val, label in form_cliente.fields.status.widget.choices %}
+                                <option value="{{ val }}" {% if form_cliente.status.value == val or not form_cliente.status.value and val == 'Posible Cliente' %}selected{% endif %}>
+                                    {{ label }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                        {% if form_cliente.status.errors %}
+                            <div class="field-error-msg visible">{{ form_cliente.status.errors.0 }}</div>
+                        {% endif %}
+                    </div>
+                </div>
+
+            {% else %}
+                <!-- PARA ADMINISTRADOR, SECRETARI@, PROGRAMADOR (SIN OPCIÓN DE CÓDIGO) -->
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label for="{{ form_cliente.new_asesor_credito.id_for_label }}" class="form-label-custom">
+                            {{ form_cliente.new_asesor_credito.label }}
+                        </label>
+                        {{ form_cliente.new_asesor_credito }}
+                        {% if form_cliente.new_asesor_credito.errors %}
+                            <div class="field-error-msg visible">{{ form_cliente.new_asesor_credito.errors.0 }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="{{ form_cliente.status.id_for_label }}" class="form-label-custom">
+                            {{ form_cliente.status.label }}
+                        </label>
+                        {{ form_cliente.status }}
+                        {% if form_cliente.status.errors %}
+                            <div class="field-error-msg visible">{{ form_cliente.status.errors.0 }}</div>
+                        {% endif %}
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+
+        <!-- ====================================== -->
+        <!-- PANEL 5: DIRECCIÓN PERSONAL + MAPS URL -->
+        <!-- ====================================== -->
+        <div class="glass-panel">
+            <div class="section-header">
+                <h2 class="section-title">
+                    <span class="section-icon-badge"><i class="bi bi-geo-alt-fill"></i></span>
+                    Dirección Personal y Ubicación (Google Maps)
+                </h2>
+                <a href="{% url 'addresses:crear_municipio' %}" class="btn-glass-accent py-1 px-3 small">
+                    <i class="bi bi-plus-circle"></i> Agregar Nuevo Municipio
+                </a>
+            </div>
+
+            <div class="row g-3">
+                <div class="col-md-8">
+                    <label for="{{ form_direccion.street.id_for_label }}" class="form-label-custom">
+                        {{ form_direccion.street.label }}
+                    </label>
+                    {{ form_direccion.street }}
+                    {% if form_direccion.street.errors %}
+                        <div class="field-error-msg visible">{{ form_direccion.street.errors.0 }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="col-md-4">
+                    <label for="{{ form_direccion.number.id_for_label }}" class="form-label-custom">
+                        {{ form_direccion.number.label }}
+                    </label>
+                    {{ form_direccion.number }}
+                    {% if form_direccion.number.errors %}
+                        <div class="field-error-msg visible">{{ form_direccion.number.errors.0 }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="col-md-4">
+                    <label for="{{ form_direccion.city.id_for_label }}" class="form-label-custom">
+                        {{ form_direccion.city.label }}
+                    </label>
+                    {{ form_direccion.city }}
+                    {% if form_direccion.city.errors %}
+                        <div class="field-error-msg visible">{{ form_direccion.city.errors.0 }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="col-md-4">
+                    <label for="{{ form_direccion.state.id_for_label }}" class="form-label-custom">
+                        {{ form_direccion.state.label }}
+                    </label>
+                    {{ form_direccion.state }}
+                    {% if form_direccion.state.errors %}
+                        <div class="field-error-msg visible">{{ form_direccion.state.errors.0 }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="col-md-4">
+                    <label for="{{ form_direccion.country.id_for_label }}" class="form-label-custom">
+                        {{ form_direccion.country.label }}
+                    </label>
+                    {{ form_direccion.country }}
+                    {% if form_direccion.country.errors %}
+                        <div class="field-error-msg visible">{{ form_direccion.country.errors.0 }}</div>
+                    {% endif %}
+                </div>
+
+                <!-- ENLACE DE GOOGLE MAPS -->
+                <div class="col-12">
+                    <div class="maps-url-box">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <label for="{{ form_direccion.direccion_url.id_for_label }}" class="form-label-custom mb-0">
+                                <i class="bi bi-map-fill text-danger me-1"></i>
+                                {{ form_direccion.direccion_url.label }}
+                            </label>
+                            <span id="badgeMapsCoords" class="maps-coords-badge status-pill status-success">
+                                <i class="bi bi-crosshair"></i> Coordenadas detectadas automáticamente
+                            </span>
+                        </div>
+
+                        <div class="input-group">
+                            <span class="input-group-text glass-addon"><i class="bi bi-link-45deg"></i></span>
+                            {{ form_direccion.direccion_url }}
+                            <a
+                                href="#"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                id="btnAbrirGoogleMaps"
+                                class="btn btn-outline-danger d-inline-flex align-items-center gap-1 disabled"
+                                aria-disabled="true"
+                            >
+                                <i class="bi bi-box-arrow-up-right"></i> Abrir en Maps
+                            </a>
+                        </div>
+                        <small class="text-muted d-block mt-1">
+                            Pegue el enlace compartido desde Google Maps (ej. <code>https://maps.app.goo.gl/...</code> o <code>https://www.google.com/maps/@15.4694,-90.3711,17z</code>). Si el enlace contiene coordenadas, latitud y longitud se completarán automáticamente.
+                        </small>
+                        {% if form_direccion.direccion_url.errors %}
+                            <div class="field-error-msg visible">{{ form_direccion.direccion_url.errors.0 }}</div>
+                        {% endif %}
+
+                        <div class="row g-3 mt-1">
+                            <div class="col-md-6">
+                                <label for="{{ form_direccion.latitud.id_for_label }}" class="form-label-custom">
+                                    {{ form_direccion.latitud.label }}
+                                </label>
+                                {{ form_direccion.latitud }}
+                                {% if form_direccion.latitud.errors %}
+                                    <div class="field-error-msg visible">{{ form_direccion.latitud.errors.0 }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="col-md-6">
+                                <label for="{{ form_direccion.longitud.id_for_label }}" class="form-label-custom">
+                                    {{ form_direccion.longitud.label }}
+                                </label>
+                                {{ form_direccion.longitud }}
+                                {% if form_direccion.longitud.errors %}
+                                    <div class="field-error-msg visible">{{ form_direccion.longitud.errors.0 }}</div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ====================================== -->
+        <!-- BARRA DE ACCIONES                      -->
+        <!-- ====================================== -->
+        <div class="contable-actions-bar">
+            <button onclick="window.history.back()" type="button" class="btn-glass-secondary">
+                <i class="bi bi-arrow-left"></i> Cancelar
+            </button>
+
+            <button type="submit" class="btn-glass-primary" id="btnGuardarCliente">
+                <i class="bi bi-save2"></i>
+                <span>
+                    {% if form_cliente.instance.pk %}
+                        Actualizar Cliente
+                    {% else %}
+                        Guardar Cliente
+                    {% endif %}
+                </span>
+            </button>
+        </div>
+    </form>
 
 </div>
 {% endblock %}
@@ -334,8 +755,6 @@
 {% block js %}
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
-<script src="https://unpkg.com/axios/dist/axios.min.js"></script>
-
-<script type="text/javascript" src="{% static 'js/customer/seleccionar.js'%}"></script>
-
+<script type="text/javascript" src="{% static 'js/customer/seleccionar.js' %}"></script>
+<script type="text/javascript" src="{% static 'js/customer/registro_cliente.js' %}"></script>
 {% endblock %}

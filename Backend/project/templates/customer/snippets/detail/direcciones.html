@@ -13,6 +13,7 @@
           <th scope="col">Pais</th>
           <th scope="col">Latitud</th>
           <th scope="col">Longitud</th>
+          <th scope="col">Google Maps</th>
 
           {% if permisos.puede_editar_direccion %}
           <th scope="col">Editar</th>
@@ -34,6 +35,15 @@
 
           <td>{{dire.latitud}}</td>
           <td>{{dire.longitud}}</td>
+          <td>
+            {% if dire.direccion_url %}
+              <a href="{{ dire.direccion_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-danger">
+                <i class="bi bi-geo-alt-fill"></i> Ver en Maps
+              </a>
+            {% else %}
+              <span class="text-muted small">Sin enlace</span>
+            {% endif %}
+          </td>
 
           {% if permisos.puede_editar_direccion %}
           <td>
