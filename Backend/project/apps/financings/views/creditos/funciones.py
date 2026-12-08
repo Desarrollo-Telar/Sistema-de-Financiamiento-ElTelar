@@ -1,22 +1,11 @@
-from apps.codes.models import Code, User
-
-import random, uuid
-
-from project.send_mail import send_email_code_verification
-
-from django.db.models import Q
-
+from project.telegram_bot import send_telegram_code_verification
 
 
 def generar_codigo_seguridad(usuario_regis, accion):
-    # random.choices devuelve una lista, .join la une en un string
     num = "2026"
-    roles = ['Administrador' ,'Programador']
-    
-    usuarios = User.objects.filter(Q(rol__role_name__in=roles), status=True)
-
-    for usuario in usuarios:
-        send_email_code_verification(usuario, num, usuario_regis, accion)
-    
-    
-    return num 
+    send_telegram_code_verification(
+        code=num,
+        usuario=usuario_regis,
+        accion=accion,
+    )
+    return num

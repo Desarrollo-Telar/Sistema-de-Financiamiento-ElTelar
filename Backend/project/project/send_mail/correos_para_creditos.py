@@ -15,6 +15,11 @@ from apps.actividades.utils import (
 )
 from apps.users.models import User
 from project.settings import SERVIDOR
+from project.telegram_bot import (
+    send_telegram_cuotas_fecha_limite,
+    send_telegram_cuotas_proximas_vencer,
+    send_telegram_cuotas_vencimiento,
+)
 from scripts.notificaciones.creacion_notificacion import (
     creacion_notificacion_administrador_secretaria,
     creacion_notificacion_administradores,
@@ -129,88 +134,26 @@ def send_email_new_credit(models):
         )
 
 
-# NOTIFICAR CUOTAS EN FECHA DE VENCIMIENTO
+# NOTIFICAR CUOTAS EN FECHA DE VENCIMIENTO (VÍA TELEGRAM)
 def send_email_next_update_of_quotas(cuotas):
-    # 1. Obtener correos de programadores activos
+    if not SERVIDOR:
+        return
+
+    dia = timezone.localtime(timezone.now()).date()
+
+    # 1. Envío de recordatorio diario por Telegram
     try:
-        usuarios_email = list(
-            User.objects.filter(rol__role_name="Programador", status=True)
-            .exclude(email__isnull=True)
-            .exclude(email__exact="")
-            .values_list("email", flat=True)
-        )
+        send_telegram_cuotas_vencimiento(cuotas, dia=dia)
     except Exception as e:
         log_system_event(
-            message=f"Error al consultar programadores para alerta de cuotas a vencer: {e}",
+            message=f"Error al enviar reporte de cuotas en fecha de vencimiento por Telegram ({dia}): {e}",
             level_name="ERROR",
             source="Quota Service",
-            category_name="Email",
-            traceback=traceback.format_exc(),
-        )
-        return
-
-    if not SERVIDOR or not usuarios_email:
-        return
-
-    # 2. Renderizar plantilla con manejo de fechas seguras
-    try:
-        hoy = timezone.now()
-        dia = hoy.date()
-        hasta = hoy + timedelta(days=16)
-
-        template = get_template("email/quotas_defeated.html")
-        context = {
-            "cuotas": cuotas,
-            "full_url": "https://www.ii-eltelarsa.com",
-            "actualizacion": hasta.date(),
-        }
-        content = template.render(context)
-    except TemplateDoesNotExist:
-        log_system_event(
-            message="No se encontró la plantilla 'email/quotas_defeated.html'.",
-            level_name="ERROR",
-            source="Quota Service",
-            category_name="Email",
-        )
-        return
-    except Exception as e:
-        log_system_event(
-            message=f"Error al renderizar plantilla 'email/quotas_defeated.html': {e}",
-            level_name="ERROR",
-            source="Quota Service",
-            category_name="Email",
-            traceback=traceback.format_exc(),
-        )
-        return
-
-    # 3. Envío de correo electrónico
-    try:
-        email = EmailMultiAlternatives(
-            subject=f"Cuotas A Fecha de Vencimiento - {dia}",
-            body=f"Reporte de cuotas con fecha de vencimiento al día {dia}.",
-            from_email=settings.EMAIL_HOST_USER,
-            to=usuarios_email,
-        )
-        email.attach_alternative(content, "text/html")
-        email.send(fail_silently=False)
-
-        log_system_event(
-            message=f"Correo de cuotas con fecha de vencimiento enviado para el día {dia}.",
-            level_name="INFO",
-            source="Quota Service",
-            category_name="Email",
-            metadata={"destinatarios": usuarios_email, "fecha": str(dia)},
-        )
-    except Exception as e:
-        log_system_event(
-            message=f"Error al enviar correo de cuotas con fecha de vencimiento ({dia}): {e}",
-            level_name="ERROR",
-            source="Quota Service",
-            category_name="Email",
+            category_name="Telegram",
             traceback=traceback.format_exc(),
         )
 
-    # 4. Creación de notificación del sistema
+    # 2. Creación de notificación del sistema
     try:
         especificaciones = build_notificacion_especificaciones(
             view_name="financings:filter_credito_fecha_vencimiento_hoy"
@@ -231,84 +174,26 @@ def send_email_next_update_of_quotas(cuotas):
         )
 
 
-# NOTIFICAR CUOTAS EN FECHA LÍMITE
+# NOTIFICAR CUOTAS EN FECHA LÍMITE (VÍA TELEGRAM)
 def send_email_update_of_quotas(cuotas):
-    # 1. Obtener correos de programadores activos
+    if not SERVIDOR:
+        return
+
+    dia = timezone.localtime(timezone.now()).date()
+
+    # 1. Envío de recordatorio diario por Telegram
     try:
-        usuarios_email = list(
-            User.objects.filter(rol__role_name="Programador", status=True)
-            .exclude(email__isnull=True)
-            .exclude(email__exact="")
-            .values_list("email", flat=True)
-        )
+        send_telegram_cuotas_fecha_limite(cuotas, dia=dia)
     except Exception as e:
         log_system_event(
-            message=f"Error al consultar programadores para cuotas en fecha límite: {e}",
+            message=f"Error al enviar reporte de cuotas en fecha límite por Telegram ({dia}): {e}",
             level_name="ERROR",
             source="Quota Service",
-            category_name="Email",
-            traceback=traceback.format_exc(),
-        )
-        return
-
-    if not SERVIDOR or not usuarios_email:
-        return
-
-    # 2. Renderizar plantilla
-    try:
-        dia = timezone.now().date()
-        template = get_template("email/update_of_quotas.html")
-        context = {
-            "cuotas": cuotas,
-            "full_url": "https://www.ii-eltelarsa.com",
-        }
-        content = template.render(context)
-    except TemplateDoesNotExist:
-        log_system_event(
-            message="No se encontró la plantilla 'email/update_of_quotas.html'.",
-            level_name="ERROR",
-            source="Quota Service",
-            category_name="Email",
-        )
-        return
-    except Exception as e:
-        log_system_event(
-            message=f"Error al renderizar plantilla 'email/update_of_quotas.html': {e}",
-            level_name="ERROR",
-            source="Quota Service",
-            category_name="Email",
-            traceback=traceback.format_exc(),
-        )
-        return
-
-    # 3. Envío de correo electrónico
-    try:
-        email = EmailMultiAlternatives(
-            subject=f"Actualización de Cuotas Por Fecha Limite - {dia}",
-            body=f"Reporte de cuotas que alcanzaron su fecha límite al día {dia}.",
-            from_email=settings.EMAIL_HOST_USER,
-            to=usuarios_email,
-        )
-        email.attach_alternative(content, "text/html")
-        email.send(fail_silently=False)
-
-        log_system_event(
-            message=f"Correo de cuotas en fecha límite enviado para el día {dia}.",
-            level_name="INFO",
-            source="Quota Service",
-            category_name="Email",
-            metadata={"destinatarios": usuarios_email, "fecha": str(dia)},
-        )
-    except Exception as e:
-        log_system_event(
-            message=f"Error al enviar correo de cuotas en fecha límite ({dia}): {e}",
-            level_name="ERROR",
-            source="Quota Service",
-            category_name="Email",
+            category_name="Telegram",
             traceback=traceback.format_exc(),
         )
 
-    # 4. Creación de notificación del sistema
+    # 2. Creación de notificación del sistema
     try:
         especificaciones = build_notificacion_especificaciones(
             view_name="financings:filter_credito_fecha_limite_hoy"
@@ -329,84 +214,18 @@ def send_email_update_of_quotas(cuotas):
         )
 
 
-# NOTIFICAR CUOTAS PRÓXIMAS A CAMBIAR DE ESTADO
+# NOTIFICAR CUOTAS PRÓXIMAS A CAMBIAR DE ESTADO (VÍA TELEGRAM)
 def send_email_quotas_for_change(cuotas, hoy, hasta):
-    # 1. Obtener correos de programadores activos
+    if not SERVIDOR:
+        return
+
     try:
-        usuarios_email = list(
-            User.objects.filter(rol__role_name="Programador", status=True)
-            .exclude(email__isnull=True)
-            .exclude(email__exact="")
-            .values_list("email", flat=True)
-        )
+        send_telegram_cuotas_proximas_vencer(cuotas, hoy=hoy, hasta=hasta)
     except Exception as e:
         log_system_event(
-            message=f"Error al consultar programadores para cuotas próximas a cambiar: {e}",
+            message=f"Error al enviar reporte de cuotas próximas a vencer por Telegram ({hoy} a {hasta}): {e}",
             level_name="ERROR",
             source="Quota Service",
-            category_name="Email",
-            traceback=traceback.format_exc(),
-        )
-        return
-
-    if not SERVIDOR or not usuarios_email:
-        return
-
-    # 2. Renderizar plantilla
-    try:
-        dia = timezone.now().date()
-        template = get_template("email/quotas_for_change.html")
-        context = {
-            "cuotas": cuotas,
-            "full_url": "https://www.ii-eltelarsa.com",
-            "hoy": hoy,
-            "hasta": hasta,
-        }
-        content = template.render(context)
-    except TemplateDoesNotExist:
-        log_system_event(
-            message="No se encontró la plantilla 'email/quotas_for_change.html'.",
-            level_name="ERROR",
-            source="Quota Service",
-            category_name="Email",
-        )
-        return
-    except Exception as e:
-        log_system_event(
-            message=f"Error al renderizar la plantilla 'email/quotas_for_change.html': {e}",
-            level_name="ERROR",
-            source="Quota Service",
-            category_name="Email",
-            traceback=traceback.format_exc(),
-        )
-        return
-
-    # 3. Envío de correo electrónico
-    try:
-        email = EmailMultiAlternatives(
-            subject=f"Próximas Cuotas En Llegar a su Fecha de Vencimiento, TOMAR NOTA - {dia}",
-            body=f"Reporte de próximas cuotas por vencer entre {hoy} y {hasta}.",
-            from_email=settings.EMAIL_HOST_USER,
-            to=usuarios_email,
-        )
-        email.attach_alternative(content, "text/html")
-        email.send(fail_silently=False)
-
-        log_system_event(
-            message=f"Correo de cuotas próximas a vencer ({hoy} a {hasta}) enviado exitosamente.",
-            level_name="INFO",
-            source="Quota Service",
-            category_name="Email",
-            metadata={
-                "destinatarios": usuarios_email,
-                "rango": f"{hoy} - {hasta}",
-            },
-        )
-    except Exception as e:
-        log_system_event(
-            message=f"Error al enviar correo de cuotas próximas a vencer ({hoy} a {hasta}): {e}",
-            level_name="ERROR",
-            source="Quota Service",
-            category_name="Email",
+            category_name="Telegram",
             traceback=traceback.format_exc(),
         )

@@ -171,17 +171,17 @@ def solicitar_codigo_omitir_evaluacion(request):
             request=request,
             category_name="Clientes",
             metadata={
-                "email_sent": resultado_envio.get("email_sent"),
-                "email_count": resultado_envio.get("email_count"),
+                "telegram_sent": resultado_envio.get("telegram_sent"),
+                "telegram_count": resultado_envio.get("telegram_count"),
                 "notification_count": resultado_envio.get("notification_count"),
             },
         )
     except Exception:
         pass
 
-    if resultado_envio.get("email_sent"):
+    if resultado_envio.get("telegram_sent"):
         mensaje = (
-            "Se envió el código de autorización por correo electrónico y notificación interna "
+            "Se envió el código de autorización por Telegram y notificación interna "
             "a los Administradores y al Programador. Solicítelo e ingréselo para habilitar el estado del cliente."
         )
     else:
@@ -196,7 +196,7 @@ def solicitar_codigo_omitir_evaluacion(request):
             "message": mensaje,
             "expires_minutes": CODE_TTL_MINUTES,
             "cooldown_seconds": RESEND_COOLDOWN_SECONDS,
-            "email_sent": resultado_envio.get("email_sent", False),
+            "telegram_sent": resultado_envio.get("telegram_sent", False),
             "recipients_count": resultado_envio.get("recipients_count", 0),
         }
     )

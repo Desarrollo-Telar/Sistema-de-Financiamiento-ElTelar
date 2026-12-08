@@ -6,6 +6,13 @@ import os
 
 from datetime import timedelta
 
+# Cargar variables desde .env si python-dotenv está disponible
+try:
+    from dotenv import load_dotenv
+    load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+except ImportError:
+    pass
+
 # Application definition
 from .apps_instaladas import INSTALLED_APPS_MODELS, INSTALLED_APPS_REST
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -204,6 +211,16 @@ EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'True').lower() in ('true', '1',
 EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER')
 EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD')
 DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', EMAIL_HOST_USER)
+
+# Configuración del Bot de Telegram (token y chats desde variables de entorno)
+TELEGRAM_ENABLED = os.getenv('TELEGRAM_ENABLED', 'True').lower() in ('true', '1', 't')
+TELEGRAM_BOT_TOKEN = os.getenv('TELEGRAM_BOT_TOKEN', '')
+TELEGRAM_CHAT_ID = os.getenv('TELEGRAM_CHAT_ID', '')
+TELEGRAM_ADMIN_CHAT_IDS = os.getenv('TELEGRAM_ADMIN_CHAT_IDS', '')
+TELEGRAM_PROGRAMADOR_CHAT_IDS = os.getenv('TELEGRAM_PROGRAMADOR_CHAT_IDS', '')
+TELEGRAM_COBRANZA_CHAT_IDS = os.getenv('TELEGRAM_COBRANZA_CHAT_IDS', '')
+TELEGRAM_API_BASE_URL = os.getenv('TELEGRAM_API_BASE_URL', 'https://api.telegram.org')
+TELEGRAM_TIMEOUT = int(os.getenv('TELEGRAM_TIMEOUT', 10))
 
 # Configuración de Celery
 
