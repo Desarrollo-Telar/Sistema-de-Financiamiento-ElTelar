@@ -12,7 +12,7 @@ import {get_credit} from '../../API/credito/obtener_credito.js'
 
 import {guaranteeList} from './garantia.js'
 import { showToast } from './style.js';
-import {creditos_seleccionados } from './buscadores.js'
+import { creditos_seleccionados, getTotalSaldoCreditosSeleccionados } from './buscadores.js'
 
 let listado_formas = ['APLICACIÓN DE AMPLIACIÓN DE CRÉDITO VIGENTE', 'REESTRUCTURACIÓN DE CRÉDITO VIGENTE'];
 
@@ -92,7 +92,8 @@ export async function guardar_desembolso(credit_id, forma_desembolso, credito_ca
             if (creditos_seleccionados.length > 0) {
                 for (let creditoId of creditos_seleccionados) {
                     const creditoObtenido = await get_credit(creditoId);
-                    descripcion += `${descripcion}\nSE ${forma_desembolso}: ${creditoObtenido.codigo_credito}`;
+                    const linea = `SE ${forma_desembolso}: ${creditoObtenido.codigo_credito}`;
+                    descripcion = descripcion ? `${descripcion}\n${linea}` : linea;
                 }
             }
             
@@ -101,21 +102,9 @@ export async function guardar_desembolso(credit_id, forma_desembolso, credito_ca
         }
     }
 
-    let saldoAnterior = 0;
-
-    // Se recorren todos los checkboxes seleccionados de la lista o área de créditos
-    document
-        .querySelectorAll(
-            '#existing-credits-list .existing-credit-chk:checked, .existing-credit-chk:checked'
-        )
-        .forEach(chk => {
-
-            // Se obtiene la propiedad saldoActual del dataset
-            const saldoPendiente =
-                parseFloat(chk.dataset.saldoActual) || 0;
-
-            saldoAnterior += saldoPendiente;
-        });
+    const saldoAnterior = listado_formas.includes(forma_desembolso)
+        ? getTotalSaldoCreditosSeleccionados()
+        : 0;
 
     const totalGastos =
         honorarios + poliza + montoDesembolsado + saldoAnterior;

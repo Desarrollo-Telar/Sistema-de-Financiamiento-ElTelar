@@ -66,19 +66,20 @@ export function calculateDisbursementTotals() {
 
     let saldoAnterior = 0;
 
-    // Se recorren todos los checkboxes seleccionados de la lista o área de créditos
-    document
-        .querySelectorAll(
-            '#existing-credits-list .existing-credit-chk:checked, .existing-credit-chk:checked'
-        )
-        .forEach(chk => {
-
-            // Se obtiene la propiedad saldoActual del dataset
-            const saldoPendiente =
-                parseFloat(chk.dataset.saldoActual) || 0;
-
-            saldoAnterior += saldoPendiente;
-        });
+    // Sumar todos los créditos acumulados en selectedCreditsMap (sin depender solo de los visibles en el buscador)
+    if (typeof window.getTotalSaldoCreditosSeleccionados === 'function') {
+        saldoAnterior = window.getTotalSaldoCreditosSeleccionados();
+    } else {
+        const vistos = new Set();
+        document
+            .querySelectorAll('#existing-credits-list .existing-credit-chk:checked')
+            .forEach(chk => {
+                if (vistos.has(chk.value)) return;
+                vistos.add(chk.value);
+                const saldoPendiente = parseFloat(chk.dataset.saldoActual) || 0;
+                saldoAnterior += saldoPendiente;
+            });
+    }
 
 
     // ==========================================================

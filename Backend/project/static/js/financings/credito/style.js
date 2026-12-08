@@ -1,5 +1,6 @@
 
-import {calculateDatesAndBalances, calculateDisbursementTotals} from './calculos.js'
+import { calculateDatesAndBalances, calculateDisbursementTotals } from './calculos.js'
+import { clearSelectedCredits } from './buscadores.js'
 
 // Seleccionar opción
 
@@ -31,11 +32,11 @@ window.toggleDisbursementMode = function () {
 
     if (listado_formas.includes(mode)) {
         panel.classList.remove('hidden');
+        calculateDisbursementTotals();
     } else {
         panel.classList.add('hidden');
-        document.querySelectorAll('.existing-credit-chk').forEach(chk => chk.checked = false);
+        clearSelectedCredits();
     }
-    calculateDisbursementTotals();
 }
 
 

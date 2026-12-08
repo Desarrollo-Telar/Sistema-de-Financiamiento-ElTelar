@@ -20,6 +20,64 @@ export const select2Data = {
 let searchTimeout = null;
 let existingCreditsSearchTimeout = null;
 export const selectedCreditsMap = new Map();
+export const creditos_seleccionados = []; // Array sincronizado con selectedCreditsMap
+
+function parseSaldo(valor) {
+    if (typeof valor === 'number') {
+        return Number.isFinite(valor) ? valor : 0;
+    }
+    if (valor === null || valor === undefined) return 0;
+    const limpio = String(valor).replace(/[^0-9.-]/g, '');
+    const num = parseFloat(limpio);
+    return Number.isFinite(num) ? num : 0;
+}
+
+function redondearMoneda(valor) {
+    return Math.round((valor + Number.EPSILON) * 100) / 100;
+}
+
+function ajustarMontoCredito(delta) {
+    const montoElement = document.getElementById('monto');
+    if (!montoElement) return;
+    const montoActual = parseSaldo(montoElement.value);
+    const nuevoMonto = Math.max(0, redondearMoneda(montoActual + delta));
+    montoElement.value = Number.isInteger(nuevoMonto)
+        ? String(nuevoMonto)
+        : nuevoMonto.toFixed(2);
+}
+
+function syncCreditosSeleccionados() {
+    creditos_seleccionados.length = 0;
+    selectedCreditsMap.forEach(credit => {
+        creditos_seleccionados.push(credit.id);
+    });
+}
+
+export function getTotalSaldoCreditosSeleccionados() {
+    let total = 0;
+    selectedCreditsMap.forEach(credit => {
+        total += parseSaldo(credit.saldo_actual);
+    });
+    return redondearMoneda(total);
+}
+
+export function clearSelectedCredits() {
+    const totalPrevio = getTotalSaldoCreditosSeleccionados();
+    if (totalPrevio > 0) {
+        ajustarMontoCredito(-totalPrevio);
+    }
+    selectedCreditsMap.clear();
+    syncCreditosSeleccionados();
+    document.querySelectorAll('.existing-credit-chk').forEach(chk => {
+        chk.checked = false;
+    });
+    renderSelectedChips();
+    calculateDisbursementTotals();
+}
+
+window.selectedCreditsMap = selectedCreditsMap;
+window.getTotalSaldoCreditosSeleccionados = getTotalSaldoCreditosSeleccionados;
+window.clearSelectedCredits = clearSelectedCredits;
 
 // Para enviar solo los IDs al backend:
 export const selectedIds = Array.from(selectedCreditsMap.keys()); 
@@ -281,16 +339,31 @@ window.loadExistingCredits  =  async function(term = '') {
 
 // Quitar un crédito desde la "pilla" o etiqueta de arriba
 window.removeCreditSelection = function(id) {
-    selectedCreditsMap.delete(String(id));
-    
+    const creditIdStr = String(id);
+    const creditObj = selectedCreditsMap.get(creditIdStr);
+
+    if (creditObj) {
+        const saldo = parseSaldo(creditObj.saldo_actual);
+        selectedCreditsMap.delete(creditIdStr);
+        syncCreditosSeleccionados();
+        ajustarMontoCredito(-saldo);
+    }
+
+    // Desmarcar el checkbox visible en la lista si corresponde
+    const checkboxVisible = document.querySelector(
+        `#existing-credits-list .existing-credit-chk[value="${creditIdStr}"]`
+    );
+    if (checkboxVisible) {
+        checkboxVisible.checked = false;
+        const label = checkboxVisible.closest('label');
+        if (label) {
+            label.classList.remove('bg-amber-500/10');
+            label.classList.add('hover:bg-white/10');
+        }
+    }
+
     // Renderizar chips actualizados
     renderSelectedChips();
-
-    // Sincronizar el checkbox si la búsqueda actual contiene ese crédito
-    const searchInput = document.getElementById('existing_credit_search');
-    if (searchInput && searchInput.value.trim() !== '') {
-        loadExistingCredits(searchInput.value);
-    }
     calculateDisbursementTotals();
 }
 
@@ -501,22 +574,30 @@ function renderSelect2Options(type) {
 }
 
 // Marcar o desmarcar un crédito
-export let creditos_seleccionados = []; // Array para almacenar los créditos seleccionados
 window.toggleCreditSelection = function(checkbox, creditObj) {
     const creditIdStr = String(creditObj.id);
-
-    const montoElement = document.getElementById('monto');
+    const saldo = parseSaldo(creditObj.saldo_actual);
 
     if (checkbox.checked) {
-        selectedCreditsMap.set(creditIdStr, creditObj);
-        creditos_seleccionados.push(creditObj.id);
-        
-        montoElement.value = parseFloat(montoElement.value) + creditObj.saldo_actual;
-
+        if (!selectedCreditsMap.has(creditIdStr)) {
+            selectedCreditsMap.set(creditIdStr, creditObj);
+            syncCreditosSeleccionados();
+            ajustarMontoCredito(saldo);
+        }
     } else {
-        selectedCreditsMap.delete(creditIdStr);
-        creditos_seleccionados = creditos_seleccionados.filter(c => c !== creditObj.id);
-        montoElement.value = parseFloat(montoElement.value) - creditObj.saldo_actual;
+        if (selectedCreditsMap.has(creditIdStr)) {
+            const creditGuardado = selectedCreditsMap.get(creditIdStr);
+            const saldoGuardado = parseSaldo(creditGuardado?.saldo_actual ?? saldo);
+            selectedCreditsMap.delete(creditIdStr);
+            syncCreditosSeleccionados();
+            ajustarMontoCredito(-saldoGuardado);
+        }
+    }
+
+    const label = checkbox.closest('label');
+    if (label) {
+        label.classList.toggle('bg-amber-500/10', checkbox.checked);
+        label.classList.toggle('hover:bg-white/10', !checkbox.checked);
     }
 
     renderSelectedChips();
@@ -532,10 +613,12 @@ function renderSelectedChips() {
     chipsContainer.innerHTML = '';
 
     selectedCreditsMap.forEach((credit, id) => {
+        const saldoNum = parseSaldo(credit.saldo_actual);
+        const saldoTexto = credit.Fsaldo_actual || `Q ${saldoNum.toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
         const chip = document.createElement('span');
         chip.className = 'badge badge-amber flex items-center gap-1 text-xs py-1 px-2';
         chip.innerHTML = `
-            <span>${credit.sucursal.nombre } - ${credit.codigo_credito  } - ${credit.customer_id.first_name} ${credit.customer_id.last_name}</span>
+            <span>${credit.sucursal.nombre} - ${credit.codigo_credito} - ${credit.customer_id.first_name} ${credit.customer_id.last_name} (${saldoTexto})</span>
             <i class="fa-solid fa-xmark cursor-pointer ml-1 hover:text-red-400" 
                onclick="removeCreditSelection('${id}')"></i>
         `;
