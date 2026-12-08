@@ -1,4 +1,5 @@
 from django.core.management.base import BaseCommand
+from django.utils import timezone
 
 from project.telegram_bot import TelegramBotClient, get_chat_ids_for_scope
 
@@ -6,7 +7,7 @@ from project.telegram_bot import TelegramBotClient, get_chat_ids_for_scope
 class Command(BaseCommand):
     help = (
         "Verifica la conexión con el bot de Telegram, lista los chat_id recientes "
-        "(usuarios o grupos que escribieron al bot) y permite enviar un mensaje de prueba."
+        "(usuarios o grupos que escribieron al bot) y permite enviar mensajes de prueba."
     )
 
     def add_arguments(self, parser):
@@ -16,6 +17,11 @@ class Command(BaseCommand):
             const="__DEFAULT__",
             default=None,
             help="Envía un mensaje de prueba al chat_id indicado (o a TELEGRAM_CHAT_ID si se omite).",
+        )
+        parser.add_argument(
+            "--test-all",
+            action="store_true",
+            help="Envía un mensaje de prueba realista a cada canal configurado (default, admins, programador y cobranza).",
         )
 
     def handle(self, *args, **options):
@@ -41,6 +47,17 @@ class Command(BaseCommand):
                 f"Bot conectado: @{bot.get('username')} ({bot.get('first_name')}) [ID: {bot.get('id')}]"
             )
         )
+
+        # Mostrar configuración activa de chat_ids
+        self.stdout.write("\nConfiguración activa en entorno:")
+        for scope, etiqueta in (
+            ("default", "TELEGRAM_CHAT_ID (General)"),
+            ("admins", "TELEGRAM_ADMIN_CHAT_IDS (Códigos)"),
+            ("programador", "TELEGRAM_PROGRAMADOR_CHAT_IDS (Sesiones y Cuotas)"),
+            ("cobranza", "TELEGRAM_COBRANZA_CHAT_IDS (Cobranza)"),
+        ):
+            ids = get_chat_ids_for_scope(scope)
+            self.stdout.write(f"  - {etiqueta}: {', '.join(ids) if ids else '(sin configurar)'}")
 
         # 2. Listar chats recientes (getUpdates)
         updates = client.get_updates()
@@ -69,10 +86,12 @@ class Command(BaseCommand):
                     }
 
         if chats_encontrados:
-            self.stdout.write("\nChats recientes detectados (use cualquiera como TELEGRAM_CHAT_ID):")
+            self.stdout.write("\nChats recientes detectados:")
             for cid, info in chats_encontrados.items():
                 user_part = f" (@{info['username']})" if info["username"] else ""
-                self.stdout.write(f"  - chat_id: {cid} | tipo: {info['type']} | nombre: {info['title']}{user_part}")
+                self.stdout.write(
+                    f"  - chat_id: {cid} | tipo: {info['type']} | nombre: {info['title']}{user_part}"
+                )
         else:
             self.stdout.write(
                 self.style.WARNING(
@@ -81,7 +100,74 @@ class Command(BaseCommand):
                 )
             )
 
-        # 3. Enviar mensaje de prueba si se solicitó --test
+        # 3. Pruebas por cada grupo (--test-all)
+        if options.get("test_all"):
+            ahora = timezone.localtime(timezone.now()).strftime("%d/%m/%Y %H:%M:%S")
+            pruebas = [
+                (
+                    "default",
+                    "Chat General (TELEGRAM_CHAT_ID)",
+                    (
+                        "✅ <b>PRUEBA · CHAT GENERAL</b>\n\n"
+                        f"Bot <b>@{bot.get('username')}</b> conectado correctamente.\n"
+                        f"🕒 <b>Fecha/Hora:</b> {ahora}"
+                    ),
+                ),
+                (
+                    "admins",
+                    "Administradores (TELEGRAM_ADMIN_CHAT_IDS)",
+                    (
+                        "🔐 <b>PRUEBA · CÓDIGO DE VERIFICACIÓN (ADMINISTRADORES)</b>\n\n"
+                        "👤 <b>Solicitante:</b> Usuario de Prueba (Asesor de Crédito)\n"
+                        "📌 <b>Acción:</b> Omitir evaluación previa en registro de cliente\n"
+                        f"🕒 <b>Fecha/Hora:</b> {ahora}\n\n"
+                        "🔑 <b>Código de prueba:</b> <code>482910</code>"
+                    ),
+                ),
+                (
+                    "programador",
+                    "Programadores (TELEGRAM_PROGRAMADOR_CHAT_IDS)",
+                    (
+                        "🟢 <b>PRUEBA · SESIONES Y CUOTAS (PROGRAMADORES)</b>\n\n"
+                        "👤 <b>Usuario:</b> Usuario de Prueba (<code>admin</code>)\n"
+                        "📌 <b>Evento:</b> INGRESADO AL SISTEMA\n"
+                        "📅 <b>Cuotas diarias:</b> Canal listo para reportes de vencimiento y fecha límite\n"
+                        f"🕒 <b>Fecha/Hora:</b> {ahora}"
+                    ),
+                ),
+                (
+                    "cobranza",
+                    "Cobranza (TELEGRAM_COBRANZA_CHAT_IDS)",
+                    (
+                        "📢 <b>PRUEBA · RECORDATORIO DE COBRANZA</b>\n\n"
+                        "💳 <b>Crédito:</b> CRED-PRUEBA-001\n"
+                        "👤 <b>Cliente:</b> Cliente de Prueba\n"
+                        "💰 <b>Saldo pendiente:</b> Q 1,250.00\n"
+                        f"🕒 <b>Fecha/Hora:</b> {ahora}\n\n"
+                        "<i>Canal de cobranza verificado correctamente.</i>"
+                    ),
+                ),
+            ]
+
+            self.stdout.write("\nEjecutando pruebas por canal:")
+            for scope, nombre, texto in pruebas:
+                destinos = get_chat_ids_for_scope(scope)
+                if not destinos:
+                    self.stdout.write(self.style.WARNING(f"  [OMITIDO] {nombre}: sin chat_id configurado."))
+                    continue
+
+                res = client.send_to_many(destinos, texto)
+                if res.get("ok"):
+                    self.stdout.write(
+                        self.style.SUCCESS(f"  [OK] {nombre} -> enviado a {', '.join(destinos)}")
+                    )
+                else:
+                    self.stderr.write(
+                        self.style.ERROR(f"  [ERROR] {nombre} ({', '.join(destinos)}) -> {res.get('errors')}")
+                    )
+            return
+
+        # 4. Enviar mensaje de prueba puntual si se solicitó --test
         test_arg = options.get("test")
         if test_arg is not None:
             if test_arg == "__DEFAULT__":

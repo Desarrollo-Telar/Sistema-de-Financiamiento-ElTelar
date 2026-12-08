@@ -31,7 +31,7 @@ def parse_chat_ids(raw_value) -> list[str]:
     resultado = []
     vistos = set()
     for item in items:
-        cid = str(item).strip()
+        cid = str(item).strip().strip('"').strip("'").strip()
         if cid and cid not in vistos:
             vistos.add(cid)
             resultado.append(cid)
@@ -124,7 +124,7 @@ class TelegramBotClient:
             token
             if token is not None
             else (getattr(settings, "TELEGRAM_BOT_TOKEN", "") or os.getenv("TELEGRAM_BOT_TOKEN", ""))
-        ).strip()
+        ).strip().strip('"').strip("'")
         self.enabled = bool(getattr(settings, "TELEGRAM_ENABLED", True))
         self.api_base = (
             getattr(settings, "TELEGRAM_API_BASE_URL", "https://api.telegram.org")
