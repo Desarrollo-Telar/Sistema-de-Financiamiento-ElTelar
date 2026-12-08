@@ -53,8 +53,9 @@ class Command(BaseCommand):
         for scope, etiqueta in (
             ("default", "TELEGRAM_CHAT_ID (General)"),
             ("admins", "TELEGRAM_ADMIN_CHAT_IDS (Códigos)"),
-            ("programador", "TELEGRAM_PROGRAMADOR_CHAT_IDS (Sesiones y Cuotas)"),
+            ("programador", "TELEGRAM_PROGRAMADOR_CHAT_IDS (Sesiones, Cuotas y Errores)"),
             ("cobranza", "TELEGRAM_COBRANZA_CHAT_IDS (Cobranza)"),
+            ("recibos", "TELEGRAM_RECIBOS_CHAT_IDS (Recibos y/o Pagos)"),
         ):
             ids = get_chat_ids_for_scope(scope)
             self.stdout.write(f"  - {etiqueta}: {', '.join(ids) if ids else '(sin configurar)'}")
@@ -145,6 +146,32 @@ class Command(BaseCommand):
                         "💰 <b>Saldo pendiente:</b> Q 1,250.00\n"
                         f"🕒 <b>Fecha/Hora:</b> {ahora}\n\n"
                         "<i>Canal de cobranza verificado correctamente.</i>"
+                    ),
+                ),
+                (
+                    "recibos",
+                    "Recibos y/o Pagos (TELEGRAM_RECIBOS_CHAT_IDS)",
+                    (
+                        "🧾 <b>PRUEBA · RECIBO DE PAGO</b>\n\n"
+                        "🔢 <b>No. Recibo:</b> #9999\n"
+                        "👤 <b>Para:</b> Cliente de Prueba - CRED-PRUEBA-001\n"
+                        "💵 <b>Total pagado:</b> Q 1,500.00\n"
+                        "   • Capital: Q 1,200.00\n"
+                        "   • Interés pagado: Q 300.00\n"
+                        "   • Mora pagada: Q 0.00\n"
+                        f"🕒 <b>Fecha/Hora:</b> {ahora}\n\n"
+                        "<i>Canal de recibos y pagos verificado correctamente.</i>"
+                    ),
+                ),
+                (
+                    "programador",
+                    "Alertas de Errores de Sistema (TELEGRAM_PROGRAMADOR_CHAT_IDS)",
+                    (
+                        "🚨 <b>PRUEBA · ERROR DE SISTEMA</b>\n\n"
+                        "⚙️ <b>Origen:</b> telegram_info --test-all\n"
+                        "📂 <b>Categoría:</b> Sistema\n"
+                        f"🕒 <b>Fecha/Hora:</b> {ahora}\n\n"
+                        "💬 <b>Mensaje:</b>\nPrueba de notificación automática de <code>log_system_event</code> hacia Programadores."
                     ),
                 ),
             ]

@@ -1,9 +1,9 @@
-from project.telegram_bot import send_telegram_code_verification
+from project.send_mail import send_email_code_verification_admins
 
 
 def generar_codigo_seguridad(usuario_regis, accion):
     num = "2026"
-    send_telegram_code_verification(
+    send_email_code_verification_admins(
         code=num,
         usuario=usuario_regis,
         accion=accion,

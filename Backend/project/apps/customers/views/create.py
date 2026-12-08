@@ -173,22 +173,27 @@ def solicitar_codigo_omitir_evaluacion(request):
             metadata={
                 "telegram_sent": resultado_envio.get("telegram_sent"),
                 "telegram_count": resultado_envio.get("telegram_count"),
+                "email_sent": resultado_envio.get("email_sent"),
+                "email_count": resultado_envio.get("email_count"),
                 "notification_count": resultado_envio.get("notification_count"),
             },
         )
     except Exception:
         pass
 
+    canales = []
     if resultado_envio.get("telegram_sent"):
-        mensaje = (
-            "Se envió el código de autorización por Telegram y notificación interna "
-            "a los Administradores y al Programador. Solicítelo e ingréselo para habilitar el estado del cliente."
-        )
-    else:
-        mensaje = (
-            "Se envió el código mediante notificación interna a los Administradores y al Programador. "
-            "Solicítelo e ingréselo para habilitar el estado del cliente."
-        )
+        canales.append("Telegram")
+    if resultado_envio.get("email_sent"):
+        canales.append("correo electrónico")
+    if resultado_envio.get("notification_count", 0) > 0:
+        canales.append("notificación interna")
+
+    canales_texto = ", ".join(canales) if canales else "notificación interna"
+    mensaje = (
+        f"Se envió el código de autorización por {canales_texto} "
+        "a los Administradores y al Programador. Solicítelo e ingréselo para habilitar el estado del cliente."
+    )
 
     return JsonResponse(
         {
@@ -197,6 +202,7 @@ def solicitar_codigo_omitir_evaluacion(request):
             "expires_minutes": CODE_TTL_MINUTES,
             "cooldown_seconds": RESEND_COOLDOWN_SECONDS,
             "telegram_sent": resultado_envio.get("telegram_sent", False),
+            "email_sent": resultado_envio.get("email_sent", False),
             "recipients_count": resultado_envio.get("recipients_count", 0),
         }
     )

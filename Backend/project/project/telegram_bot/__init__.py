@@ -4,7 +4,9 @@ from .notificaciones import (
     send_telegram_cuotas_fecha_limite,
     send_telegram_cuotas_proximas_vencer,
     send_telegram_cuotas_vencimiento,
+    send_telegram_recibo,
     send_telegram_recordatorio_cobranza,
+    send_telegram_system_error,
     send_telegram_user_session,
 )
 
@@ -18,4 +20,6 @@ __all__ = [
     "send_telegram_cuotas_vencimiento",
     "send_telegram_cuotas_fecha_limite",
     "send_telegram_cuotas_proximas_vencer",
+    "send_telegram_recibo",
+    "send_telegram_system_error",
 ]

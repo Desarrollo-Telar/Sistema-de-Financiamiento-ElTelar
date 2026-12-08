@@ -1,3 +1,5 @@
+import json
+import threading
 from datetime import datetime, date, timedelta
 from decimal import Decimal
 
@@ -6,6 +8,8 @@ from django.utils import timezone
 from apps.actividades.utils import log_system_event
 from project.settings import SERVIDOR
 from .client import TelegramBotClient, esc, get_chat_ids_for_scope
+
+_error_notify_guard = threading.local()
 
 
 def _formatear_fecha_hora(valor) -> str:
@@ -370,3 +374,176 @@ def send_telegram_cuotas_proximas_vencer(cuotas, hoy, hasta) -> dict:
             metadata={"rango": f"{hoy} - {hasta}", "sent_count": resultado.get("sent_count", 0)},
         )
     return resultado
+
+
+# =========================================================================
+# 5. RECIBOS Y/O PAGOS (TELAR - RECIBOS Y/O PAGOS)
+# =========================================================================
+def send_telegram_recibo(recibo) -> dict:
+    """Envía el detalle del recibo generado al grupo de Telegram de Recibos y/o Pagos."""
+    if not SERVIDOR:
+        return {"ok": False, "error": "SERVIDOR=False"}
+
+    pago = getattr(recibo, "pago", None)
+    if pago is not None and getattr(pago, "registro_ficticio", False):
+        return {"ok": False, "skipped": True, "error": "Pago ficticio omitido"}
+
+    no_recibo = getattr(recibo, "recibo", None) or getattr(recibo, "id", "N/A")
+    fecha_recibo = _formatear_fecha(getattr(recibo, "fecha", None))
+
+    para = ""
+    if hasattr(recibo, "recibo_para"):
+        try:
+            para = recibo.recibo_para() or ""
+        except Exception:
+            para = ""
+    if not para and pago is not None and hasattr(pago, "boleta_para"):
+        try:
+            para = pago.boleta_para() or ""
+        except Exception:
+            para = ""
+    para = para or "N/A"
+
+    tipo_pago = getattr(pago, "tipo_pago", "") if pago else ""
+    referencia = getattr(pago, "numero_referencia", "") if pago else ""
+    sucursal_obj = getattr(recibo, "sucursal", None) or (getattr(pago, "sucursal", None) if pago else None)
+    sucursal_nombre = getattr(sucursal_obj, "nombre", "") or ""
+    cuota = getattr(recibo, "cuota", None)
+    mes_cuota = getattr(cuota, "mes", None)
+
+    monto_total = getattr(recibo, "total", None)
+    if not monto_total and pago is not None:
+        monto_total = getattr(pago, "monto", 0)
+    aporte_capital = getattr(recibo, "aporte_capital", 0)
+    interes_pagado = getattr(recibo, "interes_pagado", 0)
+    mora_pagada = getattr(recibo, "mora_pagada", 0)
+    facturado = "Sí" if getattr(recibo, "factura", False) else "No"
+
+    lineas = [
+        "🧾 <b>RECIBO DE PAGO · EL TELAR</b>",
+        "",
+        f"🔢 <b>No. Recibo:</b> #{esc(no_recibo)}",
+        f"📅 <b>Fecha:</b> {esc(fecha_recibo)}",
+        f"👤 <b>Para:</b> {esc(para)}",
+    ]
+    if tipo_pago:
+        lineas.append(f"🏷️ <b>Tipo de pago:</b> {esc(tipo_pago)}")
+    if referencia:
+        lineas.append(f"🔖 <b>Referencia:</b> <code>{esc(referencia)}</code>")
+    if mes_cuota is not None:
+        lineas.append(f"📆 <b>Cuota No.:</b> {esc(mes_cuota)}")
+    if sucursal_nombre:
+        lineas.append(f"🏢 <b>Sucursal:</b> {esc(sucursal_nombre)}")
+
+    lineas.extend([
+        "",
+        f"💵 <b>Total pagado:</b> {esc(_formatear_monto(monto_total))}",
+        f"   • Capital: {esc(_formatear_monto(aporte_capital))}",
+        f"   • Interés pagado: {esc(_formatear_monto(interes_pagado))}",
+        f"   • Mora pagada: {esc(_formatear_monto(mora_pagada))}",
+        f"📄 <b>Facturado:</b> {facturado}",
+    ])
+
+    pago_id = getattr(pago, "id", None)
+    if pago_id:
+        lineas.append("")
+        lineas.append(
+            f'🔗 <a href="https://www.ii-eltelarsa.com/financings/recibo/{pago_id}/">Ver recibo en plataforma</a>'
+        )
+
+    mensaje = "\n".join(lineas)
+
+    chat_ids = get_chat_ids_for_scope("recibos")
+    client = TelegramBotClient()
+    resultado = client.send_to_many(chat_ids, mensaje, parse_mode="HTML")
+
+    if resultado.get("ok"):
+        log_system_event(
+            message=f"Recibo #{no_recibo} ({para}) enviado por Telegram.",
+            level_name="INFO",
+            source="send_telegram_recibo",
+            category_name="Telegram",
+            metadata={
+                "recibo_id": getattr(recibo, "id", None),
+                "pago_id": pago_id,
+                "sent_count": resultado.get("sent_count", 0),
+            },
+        )
+    return resultado
+
+
+# =========================================================================
+# 6. ALERTAS DE ERRORES DE SISTEMA (TELAR - PROGRAMADORES)
+# =========================================================================
+def send_telegram_system_error(
+    message: str,
+    level_name: str = "ERROR",
+    source: str = "Sistema",
+    category_name: str = "General",
+    traceback_text: str | None = None,
+    metadata: dict | None = None,
+    log_id=None,
+) -> dict:
+    """
+    Notifica a los Programadores vía Telegram cuando `log_system_event` registra
+    un evento con nivel ERROR o CRITICAL.
+
+    Incluye protección contra recursión infinita si falla la propia API de Telegram.
+    """
+    if not SERVIDOR:
+        return {"ok": False, "error": "SERVIDOR=False"}
+
+    # Evitar bucles si el error proviene del propio módulo de Telegram
+    cat_lower = str(category_name or "").strip().lower()
+    src_str = str(source or "").strip()
+    if cat_lower == "telegram" or src_str.startswith(("TelegramBotClient", "send_telegram_")):
+        return {"ok": False, "skipped": True}
+
+    if getattr(_error_notify_guard, "active", False):
+        return {"ok": False, "skipped": True}
+
+    _error_notify_guard.active = True
+    try:
+        nivel = str(level_name or "ERROR").upper()
+        icono = "🔥" if nivel == "CRITICAL" else "🚨"
+        ahora_str = _formatear_fecha_hora(timezone.now())
+        msg_limpio = str(message or "").strip()
+        if len(msg_limpio) > 1200:
+            msg_limpio = msg_limpio[:1200] + "..."
+
+        lineas = [
+            f"{icono} <b>{esc(nivel)} DE SISTEMA · EL TELAR</b>",
+            "",
+        ]
+        if log_id is not None:
+            lineas.append(f"🆔 <b>Log ID:</b> #{esc(log_id)}")
+        lineas.extend([
+            f"⚙️ <b>Origen:</b> {esc(src_str or 'Sistema')}",
+            f"📂 <b>Categoría:</b> {esc(category_name or 'General')}",
+            f"🕒 <b>Fecha/Hora:</b> {esc(ahora_str)}",
+            "",
+            f"💬 <b>Mensaje:</b>\n{esc(msg_limpio)}",
+        ])
+
+        if traceback_text:
+            tb_str = str(traceback_text).strip()
+            if len(tb_str) > 1200:
+                tb_str = "...\n" + tb_str[-1200:]
+            lineas.append(f"\n🧾 <b>Traceback:</b>\n<pre>{esc(tb_str)}</pre>")
+
+        if metadata:
+            try:
+                meta_str = json.dumps(metadata, ensure_ascii=False, default=str, indent=2)
+            except Exception:
+                meta_str = str(metadata)
+            if len(meta_str) > 600:
+                meta_str = meta_str[:600] + "\n..."
+            lineas.append(f"\n📦 <b>Metadata:</b>\n<pre>{esc(meta_str)}</pre>")
+
+        texto = "\n".join(lineas)
+        chat_ids = get_chat_ids_for_scope("programador")
+        # log_errors=False evita volver a llamar log_system_event en caso de fallo de red
+        client = TelegramBotClient(log_errors=False)
+        return client.send_to_many(chat_ids, texto, parse_mode="HTML")
+    finally:
+        _error_notify_guard.active = False

@@ -71,6 +71,10 @@ def get_chat_ids_for_scope(scope: str = "default", users: Iterable | None = None
         getattr(settings, "TELEGRAM_COBRANZA_CHAT_IDS", "")
         or os.getenv("TELEGRAM_COBRANZA_CHAT_IDS", "")
     )
+    recibos_ids = parse_chat_ids(
+        getattr(settings, "TELEGRAM_RECIBOS_CHAT_IDS", "")
+        or os.getenv("TELEGRAM_RECIBOS_CHAT_IDS", "")
+    )
 
     if scope == "admins":
         scope_ids = admin_ids or default_ids
@@ -78,6 +82,8 @@ def get_chat_ids_for_scope(scope: str = "default", users: Iterable | None = None
         scope_ids = prog_ids or admin_ids or default_ids
     elif scope == "cobranza":
         scope_ids = cobranza_ids or admin_ids or default_ids
+    elif scope == "recibos":
+        scope_ids = recibos_ids or admin_ids or default_ids
     else:
         scope_ids = default_ids or admin_ids
 
@@ -119,7 +125,7 @@ def split_telegram_message(text: str, max_length: int = TELEGRAM_MAX_MESSAGE_LEN
 class TelegramBotClient:
     """Cliente HTTP ligero para interactuar con la Bot API de Telegram."""
 
-    def __init__(self, token: str | None = None):
+    def __init__(self, token: str | None = None, log_errors: bool = True):
         self.token = (
             token
             if token is not None
@@ -131,6 +137,7 @@ class TelegramBotClient:
             .rstrip("/")
         )
         self.timeout = int(getattr(settings, "TELEGRAM_TIMEOUT", 10))
+        self.log_errors = log_errors
 
     @property
     def is_configured(self) -> bool:
@@ -171,12 +178,13 @@ class TelegramBotClient:
             return {"ok": False, "error": "El envío por Telegram está deshabilitado (TELEGRAM_ENABLED=False)."}
 
         if not self.token:
-            log_system_event(
-                message="No se pudo enviar mensaje a Telegram: TELEGRAM_BOT_TOKEN no está configurado.",
-                level_name="WARNING",
-                source="TelegramBotClient",
-                category_name="Telegram",
-            )
+            if self.log_errors:
+                log_system_event(
+                    message="No se pudo enviar mensaje a Telegram: TELEGRAM_BOT_TOKEN no está configurado.",
+                    level_name="WARNING",
+                    source="TelegramBotClient",
+                    category_name="Telegram",
+                )
             return {"ok": False, "error": "TELEGRAM_BOT_TOKEN no está configurado en el entorno."}
 
         chat_id_str = str(chat_id or "").strip()
@@ -214,26 +222,28 @@ class TelegramBotClient:
 
                 if not response.ok or not data.get("ok"):
                     descripcion = data.get("description") or f"HTTP {response.status_code}"
-                    log_system_event(
-                        message=f"Error de API Telegram al enviar a chat_id={chat_id_str}: {descripcion}",
-                        level_name="ERROR",
-                        source="TelegramBotClient",
-                        category_name="Telegram",
-                        metadata={"chat_id": chat_id_str, "response": data},
-                    )
+                    if self.log_errors:
+                        log_system_event(
+                            message=f"Error de API Telegram al enviar a chat_id={chat_id_str}: {descripcion}",
+                            level_name="ERROR",
+                            source="TelegramBotClient",
+                            category_name="Telegram",
+                            metadata={"chat_id": chat_id_str, "response": data},
+                        )
                     return {"ok": False, "error": descripcion, "response": data}
 
                 last_response = data
 
             except requests.exceptions.RequestException as exc:
-                log_system_event(
-                    message=f"Error de conexión con Telegram API (chat_id={chat_id_str}): {exc}",
-                    level_name="ERROR",
-                    source="TelegramBotClient",
-                    category_name="Telegram",
-                    traceback=traceback.format_exc(),
-                    metadata={"chat_id": chat_id_str},
-                )
+                if self.log_errors:
+                    log_system_event(
+                        message=f"Error de conexión con Telegram API (chat_id={chat_id_str}): {exc}",
+                        level_name="ERROR",
+                        source="TelegramBotClient",
+                        category_name="Telegram",
+                        traceback=traceback.format_exc(),
+                        metadata={"chat_id": chat_id_str},
+                    )
                 return {"ok": False, "error": f"Error de conexión con Telegram: {exc}"}
 
         return {"ok": True, "response": last_response}
@@ -247,12 +257,13 @@ class TelegramBotClient:
     ) -> dict:
         destinos = parse_chat_ids(list(chat_ids) if chat_ids else [])
         if not destinos:
-            log_system_event(
-                message="No se enviaron mensajes de Telegram: no hay chat_ids configurados (defina TELEGRAM_CHAT_ID en .env).",
-                level_name="WARNING",
-                source="TelegramBotClient",
-                category_name="Telegram",
-            )
+            if self.log_errors:
+                log_system_event(
+                    message="No se enviaron mensajes de Telegram: no hay chat_ids configurados (defina TELEGRAM_CHAT_ID en .env).",
+                    level_name="WARNING",
+                    source="TelegramBotClient",
+                    category_name="Telegram",
+                )
             return {
                 "ok": False,
                 "sent_count": 0,

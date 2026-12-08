@@ -13,6 +13,7 @@ from apps.actividades.utils import (
 )
 from apps.users.models import User
 from project.settings import SERVIDOR
+from project.telegram_bot import send_telegram_recibo
 from scripts.notificaciones.creacion_notificacion import creacion_notificacion
 
 
@@ -178,7 +179,20 @@ def send_email_recibo(models):
         )
         return
 
-    # 3. Validar si procede el envío
+    # 2.5. Envío del recibo al grupo de Telegram (TELAR - RECIBOS Y/O PAGOS)
+    if SERVIDOR:
+        try:
+            send_telegram_recibo(models)
+        except Exception as e:
+            log_system_event(
+                message=f"Error al enviar recibo por Telegram para el pago {getattr(models.pago, 'id', 'desconocido')}: {e}",
+                level_name="ERROR",
+                source="Recibo Service",
+                category_name="Telegram",
+                traceback=traceback.format_exc(),
+            )
+
+    # 3. Validar si procede el envío por correo
     if not SERVIDOR or not usuarios_email:
         if not usuarios_email:
             log_system_event(

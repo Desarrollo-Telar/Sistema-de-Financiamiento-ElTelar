@@ -24,7 +24,7 @@ def log_system_event(message, level_name="INFO", source="Sistema", category_name
         defaults={'description': f'Eventos de {category_name}'}
     )
     
-    SystemLog.objects.create(
+    log_entry = SystemLog.objects.create(
         level=level,
         source=source,
         message=message,
@@ -32,6 +32,25 @@ def log_system_event(message, level_name="INFO", source="Sistema", category_name
         traceback=traceback,
         metadata=metadata or {}
     )
+
+    # Notificar automáticamente a los programadores por Telegram cuando se registra un error
+    if str(level_name or "").upper() in ("ERROR", "CRITICAL"):
+        try:
+            from project.telegram_bot import send_telegram_system_error
+
+            send_telegram_system_error(
+                message=message,
+                level_name=level_name,
+                source=source,
+                category_name=category_name,
+                traceback_text=traceback,
+                metadata=metadata or {},
+                log_id=log_entry.id,
+            )
+        except Exception:
+            pass
+
+    return log_entry
 
 def log_user_action(user, action, details, request=None, category_name="General", metadata=None):
     """
