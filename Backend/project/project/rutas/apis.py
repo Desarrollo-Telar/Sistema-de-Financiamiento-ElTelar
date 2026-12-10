@@ -22,6 +22,9 @@ from rest_framework_simplejwt.views import (
 from project.view_api.view import CustomTokenObtainPairView, LogoutView
 
 urlpatterns_api = [
+    # ------------- API APP MÓVIL (FLUTTER OFFLINE-FIRST) ---------------------------
+    path('api/', include('apps.movil.urls')),
+
     # ------------- API ---------------------------
     path('api/token/login/',view.CustomAuthToken.as_view(), name='login_api'), # TOKEN
 

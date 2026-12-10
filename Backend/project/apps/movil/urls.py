@@ -1,0 +1,48 @@
+from django.urls import path
+
+from .views import (
+    CarteraMovilAPIView,
+    CierreCajaHoyAPIView,
+    DispositivosListAPIView,
+    DocumentoBoletaListCreateAPIView,
+    GestionCobroListCreateAPIView,
+    LoginMovilAPIView,
+    LogoutMovilAPIView,
+    MarcarDepositoAPIView,
+    MeMovilAPIView,
+    RefreshMovilAPIView,
+    RevocarDispositivoAPIView,
+    SubirImagenBoletaAPIView,
+    SyncPullMovilAPIView,
+    ValidarBoletaAPIView,
+)
+
+app_name = "movil"
+
+urlpatterns = [
+    # Capítulo 1: Autenticación con y sin conexión
+    path("auth/login/", LoginMovilAPIView.as_view(), name="auth_login"),
+    path("auth/refresh/", RefreshMovilAPIView.as_view(), name="auth_refresh"),
+    path("auth/me/", MeMovilAPIView.as_view(), name="auth_me"),
+    path("auth/logout/", LogoutMovilAPIView.as_view(), name="auth_logout"),
+
+    # Catálogo offline y pull de sincronización
+    path("movil/cartera/", CarteraMovilAPIView.as_view(), name="cartera"),
+    path("movil/sync/pull/", SyncPullMovilAPIView.as_view(), name="sync_pull"),
+
+    # Gestión de dispositivos (backoffice)
+    path("movil/dispositivos/", DispositivosListAPIView.as_view(), name="dispositivos_list"),
+    path("movil/dispositivos/<int:pk>/revocar/", RevocarDispositivoAPIView.as_view(), name="dispositivo_revocar"),
+
+    # Cobros idempotentes y acción "Voy a depositar"
+    path("cobros/", GestionCobroListCreateAPIView.as_view(), name="cobros_list_create"),
+    path("cobros/<uuid:uuid_local>/marcar-deposito/", MarcarDepositoAPIView.as_view(), name="cobro_marcar_deposito"),
+
+    # Boletas (metadatos, cola separada de imágenes y validación backoffice)
+    path("boletas/", DocumentoBoletaListCreateAPIView.as_view(), name="boletas_list_create"),
+    path("boletas/<int:boleta_id>/imagen/", SubirImagenBoletaAPIView.as_view(), name="boleta_subir_imagen"),
+    path("boletas/<int:boleta_id>/validar/", ValidarBoletaAPIView.as_view(), name="boleta_validar"),
+
+    # Cierre de caja oficial
+    path("cierre-caja/hoy/", CierreCajaHoyAPIView.as_view(), name="cierre_caja_hoy"),
+]

@@ -13,4 +13,5 @@ INSTALLED_APPS_MODELS = [
     'apps.accountings',
     'apps.subsidiaries',
     'apps.ratings',
+    'apps.movil',
 ]

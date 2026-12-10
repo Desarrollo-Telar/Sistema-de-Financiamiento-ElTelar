@@ -95,9 +95,14 @@ EXEMPT_PATHS = [
 
 # ------------------------------------------------------------------------ #
 SIMPLE_JWT = {
-    'BLACKLIST_AFTER_ROTATION': True,
-    'ROTATE_REFRESH_TOKENS': True,
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=30),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
+    'ROTATE_REFRESH_TOKENS': False,
+    'BLACKLIST_AFTER_ROTATION': False,
 }
+
+# Ventana máxima de operación offline para la app móvil (horas)
+OFFLINE_MAX_HORAS = int(os.getenv('OFFLINE_MAX_HORAS', 72))
 
 
 REST_FRAMEWORK = {
@@ -105,6 +110,13 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticated',
     ],
+    'DEFAULT_THROTTLE_CLASSES': [
+        'rest_framework.throttling.ScopedRateThrottle',
+    ],
+    'DEFAULT_THROTTLE_RATES': {
+        'login': '10/min',
+        'movil_sync': '120/min',
+    },
     #'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.LimitOffsetPagination',
     #'PAGE_SIZE': 20,
 

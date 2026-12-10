@@ -2,7 +2,7 @@
 from datetime import datetime
 from django.conf import settings
 from django.utils.timezone import now
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
 from .send_mail import send_email_user_conect_or_disconect
 
@@ -150,6 +150,15 @@ class RestrictedAccessByTimeMiddleware:
                     },
                 )
 
+            if request.path.startswith("/api/"):
+                return JsonResponse(
+                    {
+                        "code": "fuera_de_horario",
+                        "detail": f"El sistema se encuentra fuera de servicio de 11:00 PM a 01:00 AM. Hora actual: {hora_actual}:00.",
+                    },
+                    status=503,
+                )
+
             context = {
                 "status": 403,
                 "mensaje": f"El sistema se encuentra fuera de servicio de 11:00 PM a 01:00 AM. Hora actual: {hora_actual}:00.",
@@ -205,13 +214,13 @@ class SucursalMiddleware:
         if not sucursal:
             sucursal_id = request.session.get('sucursal_id')
             if sucursal_id:
-                sucursal = Subsidiary.objects.get(id=sucursal_id)
+                sucursal = Subsidiary.objects.filter(id=sucursal_id).first()
 
         if not sucursal:
             sucursal_id = request.COOKIES.get('sucursal_id')
 
             if sucursal_id:
-                sucursal = Subsidiary.objects.get(id=sucursal_id)
+                sucursal = Subsidiary.objects.filter(id=sucursal_id).first()
         
         
 
