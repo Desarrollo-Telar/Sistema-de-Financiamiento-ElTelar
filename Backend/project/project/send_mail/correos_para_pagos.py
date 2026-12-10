@@ -203,59 +203,9 @@ def send_email_recibo(models):
             )
         return
 
-    # 4. Renderizar plantilla de correo
-    try:
-        template = get_template("email/recibo.html")
-        context = {"recibo": models}
-        content = template.render(context)
-    except TemplateDoesNotExist:
-        log_system_event(
-            message="No se encontró la plantilla 'email/recibo.html'.",
-            level_name="ERROR",
-            source="Recibo Service",
-            category_name="Email",
-        )
-        return
-    except Exception as e:
-        log_system_event(
-            message=f"Error al renderizar la plantilla 'email/recibo.html': {e}",
-            level_name="ERROR",
-            source="Recibo Service",
-            category_name="Email",
-            traceback=traceback.format_exc(),
-        )
-        return
 
-    # 5. Construcción y envío del correo electrónico
-    try:
-        boleta_para = models.pago.boleta_para()
-        email = EmailMultiAlternatives(
-            subject=f"RECIBO DE {boleta_para}",
-            body=f"Se ha generado un recibo para {boleta_para}.",
-            from_email=settings.EMAIL_HOST_USER,
-            to=usuarios_email,
-        )
-        email.attach_alternative(content, "text/html")
-        email.send(fail_silently=False)
 
-        log_system_event(
-            message=f"Correo de recibo enviado exitosamente para {boleta_para}.",
-            level_name="INFO",
-            source="Recibo Service",
-            category_name="Email",
-            metadata={
-                "destinatarios": usuarios_email,
-                "pago_id": models.pago.id,
-            },
-        )
-    except Exception as e:
-        log_system_event(
-            message=f"Error al enviar correo de recibo para el pago {models.pago.id}: {e}",
-            level_name="ERROR",
-            source="Recibo Service",
-            category_name="Email",
-            traceback=traceback.format_exc(),
-        )
+    
 
     # 6. Creación de notificación en el sistema
     try:
