@@ -1,0 +1,455 @@
+{% extends 'movil/base_movil.html' %}
+
+{% block movil_extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+    .mv-map-layout {
+        display: grid;
+        grid-template-columns: 360px 1fr;
+        gap: 1.1rem;
+        align-items: start;
+    }
+
+    @media (max-width: 992px) {
+        .mv-map-layout {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    .mv-users-panel {
+        background: var(--mv-surface);
+        border: 1px solid var(--mv-border);
+        border-radius: 14px;
+        overflow: hidden;
+    }
+
+    .mv-users-list {
+        max-height: 560px;
+        overflow-y: auto;
+    }
+
+    .mv-user-row {
+        padding: 0.9rem 1.1rem;
+        border-bottom: 1px solid var(--mv-border);
+        transition: background-color 0.15s ease;
+    }
+
+    .mv-user-row:last-child {
+        border-bottom: none;
+    }
+
+    .mv-user-row:hover {
+        background: var(--mv-subtle);
+    }
+
+    .mv-user-row.is-selected {
+        background: var(--mv-red-soft);
+        border-left: 3px solid var(--mv-red);
+    }
+
+    .mv-dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        display: inline-block;
+        flex-shrink: 0;
+    }
+
+    .mv-dot-online { background: #10B981; box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22); }
+    .mv-dot-recent { background: #F59E0B; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2); }
+    .mv-dot-offline { background: #94A3B8; }
+
+    .mv-map-container {
+        background: var(--mv-surface);
+        border: 1px solid var(--mv-border);
+        border-radius: 14px;
+        overflow: hidden;
+    }
+
+    #mapaCobradores {
+        width: 100%;
+        height: 580px;
+        z-index: 1;
+    }
+
+    .mv-route-banner {
+        display: none;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.7rem 1.15rem;
+        background: var(--mv-red-soft);
+        border-bottom: 1px solid #FECACA;
+        font-size: 0.83rem;
+        color: var(--mv-red);
+    }
+
+    .mv-route-banner.visible {
+        display: flex;
+    }
+</style>
+{% endblock %}
+
+{% block movil_heading %}Ubicación en Vivo de Cobradores{% endblock %}
+{% block movil_subheading %}Monitoreo en tiempo real de usuarios activos en la app móvil y recorrido diario{% endblock %}
+
+{% block movil_body %}
+<div class="mv-kpi-grid">
+    <div class="mv-kpi">
+        <span class="mv-kpi-label">En línea (≤ 10 min)</span>
+        <span class="mv-kpi-value text-emerald" id="kpiEnLinea">{{ kpi_en_linea }}</span>
+    </div>
+    <div class="mv-kpi">
+        <span class="mv-kpi-label">Recientes (≤ 60 min)</span>
+        <span class="mv-kpi-value text-amber" id="kpiRecientes">{{ kpi_recientes }}</span>
+    </div>
+    <div class="mv-kpi">
+        <span class="mv-kpi-label">Total con GPS registrado</span>
+        <span class="mv-kpi-value" id="kpiTotalGps">{{ kpi_con_ubicacion }}</span>
+    </div>
+    <div class="mv-kpi">
+        <span class="mv-kpi-label">Última actualización</span>
+        <span class="mv-kpi-value" style="font-size: 1rem;" id="kpiUltimaAct">--:--:--</span>
+    </div>
+</div>
+
+<div class="mv-map-layout">
+    <!-- LISTADO DE COBRADORES -->
+    <div class="mv-users-panel">
+        <div class="mv-filter-bar">
+            <div class="d-flex flex-column gap-2 w-100">
+                <div class="d-flex justify-content-between align-items-center gap-2">
+                    <strong class="small text-uppercase" style="letter-spacing: 0.05em; color: var(--mv-muted);">
+                        Personal en campo
+                    </strong>
+                    <button type="button" class="mv-btn" id="btnRefrescarMapa" title="Actualizar ahora">
+                        <i class="bi bi-arrow-clockwise"></i> Actualizar
+                    </button>
+                </div>
+                <div class="d-flex gap-2">
+                    <input
+                        type="text"
+                        id="filtroCobradorMapa"
+                        class="mv-input w-100"
+                        placeholder="Filtrar por nombre o sucursal..."
+                    >
+                    <input
+                        type="date"
+                        id="fechaRutaMapa"
+                        class="mv-input"
+                        value="{{ hoy_iso }}"
+                        title="Fecha para consultar ruta del día"
+                    >
+                </div>
+            </div>
+        </div>
+
+        <div id="listaCobradoresMapa" class="mv-users-list">
+            <div class="mv-empty">Cargando ubicaciones...</div>
+        </div>
+    </div>
+
+    <!-- MAPA INTERACTIVO -->
+    <div class="mv-map-container">
+        <div id="bannerRutaActiva" class="mv-route-banner">
+            <span id="textoRutaActiva"></span>
+            <button type="button" class="mv-btn mv-btn-danger-outline" id="btnLimpiarRuta">
+                <i class="bi bi-x-lg"></i> Ocultar ruta
+            </button>
+        </div>
+        <div id="mapaCobradores"></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function () {
+    "use strict";
+
+    const urlActivas = "{{ url_api_activas }}";
+    const listaEl = document.getElementById("listaCobradoresMapa");
+    const filtroInput = document.getElementById("filtroCobradorMapa");
+    const fechaInput = document.getElementById("fechaRutaMapa");
+    const btnRefrescar = document.getElementById("btnRefrescarMapa");
+    const bannerRuta = document.getElementById("bannerRutaActiva");
+    const textoRuta = document.getElementById("textoRutaActiva");
+    const btnLimpiarRuta = document.getElementById("btnLimpiarRuta");
+
+    const kpiEnLinea = document.getElementById("kpiEnLinea");
+    const kpiRecientes = document.getElementById("kpiRecientes");
+    const kpiTotalGps = document.getElementById("kpiTotalGps");
+    const kpiUltimaAct = document.getElementById("kpiUltimaAct");
+
+    // Centrado por defecto en Cobán / Alta Verapaz, Guatemala
+    const map = L.map("mapaCobradores").setView([15.4694, -90.3711], 12);
+
+    // Capas base compatibles con localhost y Referrer-Policy de Django (sin bloqueo 403 de tile.openstreetmap.org)
+    const capaCalles = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
+        subdomains: "abcd",
+        maxZoom: 20,
+        attribution: "&copy; OpenStreetMap &copy; CARTO"
+    });
+    const capaSatelite = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+        maxZoom: 19,
+        attribution: "Tiles &copy; Esri"
+    });
+    const capaClaro = L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
+        subdomains: "abcd",
+        maxZoom: 20,
+        attribution: "&copy; OpenStreetMap &copy; CARTO"
+    });
+
+    capaCalles.addTo(map);
+    L.control.layers(
+        {
+            "Calles": capaCalles,
+            "Satélite": capaSatelite,
+            "Minimalista": capaClaro
+        },
+        null,
+        { position: "topright" }
+    ).addTo(map);
+
+    const markersLayer = L.layerGroup().addTo(map);
+    const routeLayer = L.layerGroup().addTo(map);
+    const markersByDevice = new Map();
+
+    let ubicacionesActuales = [];
+    let cobradorSeleccionadoId = null;
+    let primeraCarga = true;
+
+    function colorEstado(estado) {
+        if (estado === "EN_LINEA") return "#10B981";
+        if (estado === "RECIENTE") return "#F59E0B";
+        return "#64748B";
+    }
+
+    function etiquetaEstado(estado, minutos) {
+        if (estado === "EN_LINEA") {
+            return minutos <= 1 ? "En línea ahora" : `En línea · hace ${minutos} min`;
+        }
+        if (estado === "RECIENTE") {
+            return `Reciente · hace ${minutos} min`;
+        }
+        const horas = Math.floor(minutos / 60);
+        return horas >= 1 ? `Inactivo · hace ${horas} h` : `Inactivo · hace ${minutos} min`;
+    }
+
+    function claseDot(estado) {
+        if (estado === "EN_LINEA") return "mv-dot-online";
+        if (estado === "RECIENTE") return "mv-dot-recent";
+        return "mv-dot-offline";
+    }
+
+    function crearIconoMarcador(estado) {
+        const color = colorEstado(estado);
+        return L.divIcon({
+            className: "mv-custom-pin",
+            html: `<div style="width:18px;height:18px;border-radius:50%;background:${color};border:3px solid #FFFFFF;box-shadow:0 2px 8px rgba(0,0,0,0.35);"></div>`,
+            iconSize: [18, 18],
+            iconAnchor: [9, 9]
+        });
+    }
+
+    function escapeHtml(str) {
+        return String(str || "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+    }
+
+    function renderListaYMapa() {
+        const q = (filtroInput ? filtroInput.value : "").trim().toLowerCase();
+        const filtradas = ubicacionesActuales.filter(function (u) {
+            if (!q) return true;
+            return (
+                (u.cobrador_nombre || "").toLowerCase().includes(q) ||
+                (u.cobrador_username || "").toLowerCase().includes(q) ||
+                (u.sucursal || "").toLowerCase().includes(q) ||
+                (u.equipo || "").toLowerCase().includes(q)
+            );
+        });
+
+        markersLayer.clearLayers();
+        markersByDevice.clear();
+
+        if (filtradas.length === 0) {
+            listaEl.innerHTML = '<div class="mv-empty"><i class="bi bi-geo-alt fs-2 d-block mb-2"></i>No hay cobradores con ubicación reportada.</div>';
+            return;
+        }
+
+        const bounds = [];
+        listaEl.innerHTML = "";
+
+        filtradas.forEach(function (u) {
+            const marker = L.marker([u.latitud, u.longitud], {
+                icon: crearIconoMarcador(u.estado_presencia)
+            }).addTo(markersLayer);
+
+            const bateriaTxt = u.bateria_porcentaje !== null && u.bateria_porcentaje !== undefined
+                ? `${u.bateria_porcentaje}%`
+                : "N/D";
+            const precTxt = u.precision_metros ? `±${Math.round(u.precision_metros)} m` : "N/D";
+
+            marker.bindPopup(
+                `<div style="min-width:200px;font-family:Quicksand,sans-serif;">
+                    <div style="font-weight:700;font-size:0.95rem;color:#0B090A;">${escapeHtml(u.cobrador_nombre)}</div>
+                    <div style="font-size:0.78rem;color:#64748B;margin-bottom:6px;">${escapeHtml(u.equipo)} · ${escapeHtml(u.sucursal || "Sin sucursal")}</div>
+                    <div style="font-size:0.8rem;line-height:1.5;">
+                        <strong>Estado:</strong> ${escapeHtml(etiquetaEstado(u.estado_presencia, u.minutos_desde_ultimo_ping))}<br>
+                        <strong>Hora:</strong> ${escapeHtml(u.ultima_ubicacion_fmt)}<br>
+                        <strong>Batería:</strong> ${bateriaTxt} · <strong>Precisión:</strong> ${precTxt}
+                    </div>
+                    <div style="margin-top:8px;">
+                        <a href="${escapeHtml(u.google_maps_url)}" target="_blank" rel="noopener noreferrer" style="color:#A4161A;font-weight:700;text-decoration:none;">
+                            Abrir en Google Maps ↗
+                        </a>
+                    </div>
+                </div>`
+            );
+            markersByDevice.set(u.device_id, marker);
+            bounds.push([u.latitud, u.longitud]);
+
+            const row = document.createElement("div");
+            row.className = "mv-user-row" + (cobradorSeleccionadoId === u.cobrador_id ? " is-selected" : "");
+            row.innerHTML = `
+                <div class="d-flex justify-content-between align-items-start gap-2">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="mv-dot ${claseDot(u.estado_presencia)}"></span>
+                        <div>
+                            <div class="fw-bold" style="font-size:0.9rem;">${escapeHtml(u.cobrador_nombre)}</div>
+                            <div class="small text-muted">${escapeHtml(u.sucursal || u.equipo)}</div>
+                        </div>
+                    </div>
+                    ${u.bateria_porcentaje !== null && u.bateria_porcentaje !== undefined
+                        ? `<span class="mv-pill mv-pill-neutral"><i class="bi bi-battery-half"></i> ${u.bateria_porcentaje}%</span>`
+                        : ""
+                    }
+                </div>
+                <div class="small text-muted mt-1">
+                    ${escapeHtml(etiquetaEstado(u.estado_presencia, u.minutos_desde_ultimo_ping))} · ${escapeHtml(u.ultima_ubicacion_fmt)}
+                </div>
+                <div class="d-flex flex-wrap gap-1 mt-2">
+                    <button type="button" class="mv-btn btn-centrar" data-device="${escapeHtml(u.device_id)}">
+                        <i class="bi bi-crosshair"></i> Ubicar
+                    </button>
+                    <button type="button" class="mv-btn btn-ruta" data-cobrador="${u.cobrador_id}" data-nombre="${escapeHtml(u.cobrador_nombre)}">
+                        <i class="bi bi-sign-turn-right"></i> Ruta
+                    </button>
+                    <a href="${escapeHtml(u.google_maps_url)}" target="_blank" rel="noopener noreferrer" class="mv-btn">
+                        <i class="bi bi-box-arrow-up-right"></i> Maps
+                    </a>
+                </div>
+            `;
+            listaEl.appendChild(row);
+        });
+
+        if (primeraCarga && bounds.length > 0) {
+            map.fitBounds(bounds, { padding: [45, 45], maxZoom: 15 });
+            primeraCarga = false;
+        }
+    }
+
+    async function cargarUbicaciones() {
+        try {
+            const resp = await fetch(urlActivas, { headers: { "X-Requested-With": "XMLHttpRequest" } });
+            if (!resp.ok) return;
+            const data = await resp.json();
+            ubicacionesActuales = data.ubicaciones || [];
+
+            if (kpiEnLinea) kpiEnLinea.textContent = data.en_linea ?? 0;
+            if (kpiRecientes) {
+                kpiRecientes.textContent = ubicacionesActuales.filter(u => u.estado_presencia === "RECIENTE").length;
+            }
+            if (kpiTotalGps) kpiTotalGps.textContent = data.total ?? ubicacionesActuales.length;
+            if (kpiUltimaAct) kpiUltimaAct.textContent = new Date().toLocaleTimeString("es-GT");
+
+            renderListaYMapa();
+        } catch (err) {
+            console.error("Error cargando ubicaciones activas:", err);
+        }
+    }
+
+    async function cargarRutaCobrador(cobradorId, nombreCobrador) {
+        const fecha = fechaInput && fechaInput.value ? fechaInput.value : "";
+        const url = `/api/movil/ubicaciones/ruta/${cobradorId}/` + (fecha ? `?fecha=${encodeURIComponent(fecha)}` : "");
+
+        try {
+            const resp = await fetch(url, { headers: { "X-Requested-With": "XMLHttpRequest" } });
+            if (!resp.ok) return;
+            const data = await resp.json();
+            const puntos = data.puntos || [];
+
+            routeLayer.clearLayers();
+            cobradorSeleccionadoId = cobradorId;
+            renderListaYMapa();
+
+            if (puntos.length === 0) {
+                textoRuta.textContent = `${nombreCobrador}: sin puntos GPS registrados para el ${data.fecha}.`;
+                bannerRuta.classList.add("visible");
+                return;
+            }
+
+            const coords = puntos.map(p => [parseFloat(p.latitud), parseFloat(p.longitud)]);
+            const poly = L.polyline(coords, { color: "#A4161A", weight: 4, opacity: 0.85 }).addTo(routeLayer);
+
+            puntos.forEach(function (p, idx) {
+                if (idx === 0 || idx === puntos.length - 1 || p.evento !== "PING") {
+                    const c = idx === 0 ? "#047857" : (idx === puntos.length - 1 ? "#A4161A" : "#0284C7");
+                    L.circleMarker([parseFloat(p.latitud), parseFloat(p.longitud)], {
+                        radius: 6,
+                        color: "#FFFFFF",
+                        weight: 2,
+                        fillColor: c,
+                        fillOpacity: 1
+                    })
+                        .bindPopup(`<strong>${escapeHtml(p.evento)}</strong><br>${new Date(p.capturado_en).toLocaleString("es-GT")}`)
+                        .addTo(routeLayer);
+                }
+            });
+
+            map.fitBounds(poly.getBounds(), { padding: [45, 45], maxZoom: 16 });
+            textoRuta.textContent = `Ruta de ${nombreCobrador} (${data.fecha}) · ${puntos.length} punto(s) registrados.`;
+            bannerRuta.classList.add("visible");
+        } catch (err) {
+            console.error("Error cargando ruta del cobrador:", err);
+        }
+    }
+
+    listaEl.addEventListener("click", function (e) {
+        const btnCentrar = e.target.closest(".btn-centrar");
+        if (btnCentrar) {
+            const devId = btnCentrar.dataset.device;
+            const m = markersByDevice.get(devId);
+            if (m) {
+                map.setView(m.getLatLng(), 16, { animate: true });
+                m.openPopup();
+            }
+            return;
+        }
+        const btnRuta = e.target.closest(".btn-ruta");
+        if (btnRuta) {
+            cargarRutaCobrador(parseInt(btnRuta.dataset.cobrador, 10), btnRuta.dataset.nombre);
+        }
+    });
+
+    if (btnLimpiarRuta) {
+        btnLimpiarRuta.addEventListener("click", function () {
+            routeLayer.clearLayers();
+            cobradorSeleccionadoId = null;
+            bannerRuta.classList.remove("visible");
+            renderListaYMapa();
+        });
+    }
+
+    if (filtroInput) filtroInput.addEventListener("input", renderListaYMapa);
+    if (btnRefrescar) btnRefrescar.addEventListener("click", cargarUbicaciones);
+
+    cargarUbicaciones();
+    setInterval(cargarUbicaciones, 15000);
+})();
+</script>
+{% endblock %}

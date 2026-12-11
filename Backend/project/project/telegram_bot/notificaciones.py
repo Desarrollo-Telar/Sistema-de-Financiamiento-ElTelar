@@ -547,3 +547,93 @@ def send_telegram_system_error(
         return client.send_to_many(chat_ids, texto, parse_mode="HTML")
     finally:
         _error_notify_guard.active = False
+
+
+# =========================================================================
+# 7. APP MÓVIL: BOLETAS DE CAMPO Y REVOCACIÓN DE DISPOSITIVOS
+# =========================================================================
+def send_telegram_boleta_movil(boleta, evento: str = "PENDIENTE") -> dict:
+    """
+    Notifica vía Telegram sobre eventos de boletas móviles:
+      - 'PENDIENTE': cobrador adjuntó imagen y espera validación -> TELAR - RECIBOS Y/O PAGOS
+      - 'VALIDADA': supervisor validó la boleta -> TELAR - RECIBOS Y/O PAGOS
+      - 'RECHAZADA': supervisor rechazó la boleta -> TELAR - COBRANZA
+    """
+    if not SERVIDOR:
+        return {"ok": False, "error": "SERVIDOR=False"}
+
+    cobro = getattr(boleta, "cobro", None)
+    cliente = getattr(cobro, "cliente", None) if cobro else None
+    credito = getattr(cobro, "credito", None) if cobro else None
+    cobrador = getattr(cobro, "cobrador", None) if cobro else None
+
+    evento_up = str(evento or "PENDIENTE").upper()
+    if evento_up == "VALIDADA":
+        icono = "✅"
+        titulo = "BOLETA MÓVIL VALIDADA"
+        scope = "recibos"
+    elif evento_up == "RECHAZADA":
+        icono = "❌"
+        titulo = "BOLETA MÓVIL RECHAZADA"
+        scope = "cobranza"
+    else:
+        icono = "📸"
+        titulo = "NUEVA BOLETA MÓVIL POR VALIDAR"
+        scope = "recibos"
+
+    nombre_cliente = cliente.get_full_name() if hasattr(cliente, "get_full_name") else str(cliente or "N/A")
+    nombre_cobrador = cobrador.get_full_name() if hasattr(cobrador, "get_full_name") else str(cobrador or "N/A")
+    codigo_credito = getattr(credito, "codigo_credito", None) or (f"ID {credito.id}" if credito else "N/A")
+    monto_str = _formatear_monto(getattr(cobro, "monto_quetzales", 0) if cobro else 0)
+    referencia = getattr(boleta, "numero_referencia", "N/A")
+
+    lineas = [
+        f"{icono} <b>{titulo}</b>",
+        "",
+        f"🔖 <b>Referencia:</b> <code>{esc(referencia)}</code>",
+        f"💳 <b>Crédito:</b> {esc(codigo_credito)}",
+        f"👤 <b>Cliente:</b> {esc(nombre_cliente)}",
+        f"🧑‍💼 <b>Cobrador:</b> {esc(nombre_cobrador)}",
+        f"💵 <b>Monto:</b> {esc(monto_str)}",
+    ]
+
+    if evento_up == "RECHAZADA" and getattr(boleta, "motivo_rechazo", ""):
+        lineas.append(f"⚠️ <b>Motivo:</b> {esc(boleta.motivo_rechazo)}")
+    if evento_up == "VALIDADA" and getattr(boleta, "pago_vinculado_id", None):
+        lineas.append(f"🧾 <b>Pago creado:</b> #{esc(boleta.pago_vinculado_id)}")
+
+    url_img = boleta.get_url_imagen() if hasattr(boleta, "get_url_imagen") else None
+    if url_img:
+        lineas.append(f'🖼️ <a href="{esc(url_img)}">Ver foto de boleta</a>')
+
+    lineas.append('🔗 <a href="https://www.ii-eltelarsa.com/movil/boletas/">Abrir bandeja de boletas</a>')
+    texto = "\n".join(lineas)
+
+    chat_ids = get_chat_ids_for_scope(scope)
+    client = TelegramBotClient()
+    return client.send_to_many(chat_ids, texto, parse_mode="HTML")
+
+
+def send_telegram_dispositivo_revocado(dispositivo, actor) -> dict:
+    """Notifica a los Administradores cuando se revoca o reactiva un dispositivo móvil."""
+    if not SERVIDOR:
+        return {"ok": False, "error": "SERVIDOR=False"}
+
+    icono = "🚫" if dispositivo.revocado else "✅"
+    accion = "DISPOSITIVO MÓVIL REVOCADO" if dispositivo.revocado else "DISPOSITIVO MÓVIL REACTIVADO"
+    cobrador = dispositivo.cobrador.get_full_name() if hasattr(dispositivo.cobrador, "get_full_name") else str(dispositivo.cobrador)
+    supervisor = actor.get_full_name() if hasattr(actor, "get_full_name") else str(actor)
+
+    texto = "\n".join([
+        f"{icono} <b>{accion}</b>",
+        "",
+        f"📱 <b>Equipo:</b> {esc(dispositivo.nombre or 'Sin nombre')}",
+        f"🆔 <b>Device ID:</b> <code>{esc(dispositivo.device_id)}</code>",
+        f"👤 <b>Cobrador:</b> {esc(cobrador)}",
+        f"🛡️ <b>Ejecutado por:</b> {esc(supervisor)}",
+        f"🕒 <b>Fecha/Hora:</b> {esc(_formatear_fecha_hora(timezone.now()))}",
+    ])
+
+    chat_ids = get_chat_ids_for_scope("admins")
+    client = TelegramBotClient()
+    return client.send_to_many(chat_ids, texto, parse_mode="HTML")

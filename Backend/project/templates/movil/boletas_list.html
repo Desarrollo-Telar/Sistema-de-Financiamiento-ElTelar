@@ -1,0 +1,255 @@
+{% extends 'movil/base_movil.html' %}
+
+{% block movil_heading %}Validación de Boletas Móviles{% endblock %}
+{% block movil_subheading %}Apruebe boletas para registrar pagos en financings o rechácelas con motivo para notificar al cobrador{% endblock %}
+
+{% block movil_body %}
+<div class="mv-kpi-grid">
+    <div class="mv-kpi">
+        <span class="mv-kpi-label">Pendientes de validar</span>
+        <span class="mv-kpi-value text-amber">{{ kpi_pendientes }}</span>
+    </div>
+    <div class="mv-kpi">
+        <span class="mv-kpi-label">Monto pendiente</span>
+        <span class="mv-kpi-value text-red">Q {{ kpi_monto_pendiente_fmt }}</span>
+    </div>
+    <div class="mv-kpi">
+        <span class="mv-kpi-label">Validadas hoy</span>
+        <span class="mv-kpi-value text-emerald">{{ kpi_validadas_hoy }}</span>
+    </div>
+    <div class="mv-kpi">
+        <span class="mv-kpi-label">Rechazadas</span>
+        <span class="mv-kpi-value">{{ kpi_rechazadas }}</span>
+    </div>
+</div>
+
+<div class="mv-card">
+    <form method="get" class="mv-filter-bar">
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <select name="estado" class="mv-input" onchange="this.form.submit()">
+                <option value="PENDIENTE" {% if estado_filtro == 'PENDIENTE' %}selected{% endif %}>Pendientes</option>
+                <option value="VALIDADA" {% if estado_filtro == 'VALIDADA' %}selected{% endif %}>Validadas</option>
+                <option value="RECHAZADA" {% if estado_filtro == 'RECHAZADA' %}selected{% endif %}>Rechazadas</option>
+                <option value="TODAS" {% if estado_filtro == 'TODAS' %}selected{% endif %}>Todas</option>
+            </select>
+            <input
+                type="text"
+                name="q"
+                value="{{ q }}"
+                class="mv-input"
+                placeholder="Buscar referencia, cliente, crédito o cobrador..."
+                style="min-width: 280px;"
+            >
+            <button type="submit" class="mv-btn mv-btn-primary">
+                <i class="bi bi-search"></i> Filtrar
+            </button>
+            {% if q %}
+            <a href="{% url 'movil_web:boletas_list' %}?estado={{ estado_filtro }}" class="mv-btn">Limpiar</a>
+            {% endif %}
+        </div>
+        <span class="small text-muted">Mostrando {{ boletas|length }} registro(s)</span>
+    </form>
+
+    {% if boletas %}
+    <div class="table-responsive">
+        <table class="mv-table">
+            <thead>
+                <tr>
+                    <th>Referencia</th>
+                    <th>Cliente / Crédito</th>
+                    <th>Cobrador</th>
+                    <th>Monto</th>
+                    <th>Foto</th>
+                    <th>Estado</th>
+                    <th class="text-end">Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for b in boletas %}
+                <tr>
+                    <td>
+                        <div class="fw-bold font-monospace">{{ b.numero_referencia }}</div>
+                        <div class="small text-muted">#{{ b.id }} · {{ b.creado_en|date:"d/m/Y H:i" }}</div>
+                    </td>
+                    <td>
+                        <div class="fw-semibold">{{ b.cobro.cliente.get_full_name }}</div>
+                        <div class="small text-muted">
+                            {% if b.cobro.credito %}
+                                Crédito {{ b.cobro.credito.codigo_credito|default:b.cobro.credito.id }}
+                            {% else %}
+                                Sin crédito
+                            {% endif %}
+                            {% if b.cobro.cuota %} · Cuota #{{ b.cobro.cuota.mes }}{% endif %}
+                        </div>
+                    </td>
+                    <td>
+                        <div>{{ b.cobro.cobrador.get_full_name }}</div>
+                        {% if b.cobro.sucursal %}
+                        <div class="small text-muted">{{ b.cobro.sucursal.nombre }}</div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div class="fw-bold">Q {{ b.monto_fmt }}</div>
+                        <div class="small text-muted">{{ b.cobro.metodo_pago }}</div>
+                    </td>
+                    <td>
+                        {% if b.url_img %}
+                        <button
+                            type="button"
+                            class="mv-btn"
+                            onclick="verFotoBoleta('{{ b.url_img|escapejs }}', '{{ b.numero_referencia|escapejs }}')"
+                        >
+                            <i class="bi bi-image"></i> Ver foto
+                        </button>
+                        {% else %}
+                        <span class="small text-muted">Pendiente de subir</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if b.estado_validacion == 'VALIDADA' %}
+                            <span class="mv-pill mv-pill-ok"><i class="bi bi-check-circle-fill"></i> Validada</span>
+                            {% if b.pago_vinculado_id %}
+                            <div class="small text-muted mt-1">Pago #{{ b.pago_vinculado_id }}</div>
+                            {% endif %}
+                        {% elif b.estado_validacion == 'RECHAZADA' %}
+                            <span class="mv-pill mv-pill-danger"><i class="bi bi-x-circle-fill"></i> Rechazada</span>
+                            {% if b.motivo_rechazo %}
+                            <div class="small text-danger mt-1" style="max-width: 220px;">{{ b.motivo_rechazo }}</div>
+                            {% endif %}
+                        {% else %}
+                            <span class="mv-pill mv-pill-pending"><i class="bi bi-clock-fill"></i> Pendiente</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end">
+                        {% if b.estado_validacion == 'PENDIENTE' %}
+                        <div class="d-inline-flex gap-1">
+                            <button
+                                type="button"
+                                class="mv-btn mv-btn-ok"
+                                onclick="validarBoleta('{% url 'movil_web:boleta_accion' b.id %}', '{{ b.numero_referencia|escapejs }}', 'Q {{ b.monto_fmt|escapejs }}')"
+                            >
+                                <i class="bi bi-check2"></i> Validar
+                            </button>
+                            <button
+                                type="button"
+                                class="mv-btn mv-btn-danger-outline"
+                                onclick="rechazarBoleta('{% url 'movil_web:boleta_accion' b.id %}', '{{ b.numero_referencia|escapejs }}')"
+                            >
+                                <i class="bi bi-x-lg"></i> Rechazar
+                            </button>
+                        </div>
+                        {% else %}
+                        <span class="small text-muted">
+                            {% if b.validado_por %}{{ b.validado_por.get_full_name }}{% else %}Procesada{% endif %}
+                        </span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="mv-empty">
+        <i class="bi bi-inbox fs-2 d-block mb-2"></i>
+        No hay boletas móviles con los filtros seleccionados.
+    </div>
+    {% endif %}
+</div>
+
+<input type="hidden" id="mv_csrf_token" value="{{ csrf_token }}">
+{% endblock %}
+
+{% block js %}
+<script>
+function getCsrfToken() {
+    const el = document.getElementById("mv_csrf_token");
+    return el ? el.value : "";
+}
+
+function verFotoBoleta(url, ref) {
+    if (typeof Swal !== "undefined") {
+        Swal.fire({
+            title: "Boleta Ref. " + ref,
+            imageUrl: url,
+            imageAlt: "Foto de boleta " + ref,
+            confirmButtonText: "Cerrar",
+            confirmButtonColor: "#0B090A",
+            footer: '<a href="' + url + '" target="_blank" rel="noopener noreferrer">Abrir imagen original en nueva pestaña</a>',
+            width: 640
+        });
+    } else {
+        window.open(url, "_blank", "noopener,noreferrer");
+    }
+}
+
+async function enviarAccionBoleta(url, formData) {
+    const resp = await fetch(url, {
+        method: "POST",
+        headers: {
+            "X-Requested-With": "XMLHttpRequest",
+            "X-CSRFToken": getCsrfToken()
+        },
+        body: formData
+    });
+    const data = await resp.json().catch(() => ({ ok: false, error: "Error inesperado." }));
+    if (!resp.ok || !data.ok) {
+        if (typeof Swal !== "undefined") {
+            Swal.fire({ icon: "error", title: "Error", text: data.error || "No se pudo procesar.", confirmButtonColor: "#A4161A" });
+        } else {
+            alert(data.error || "No se pudo procesar.");
+        }
+        return;
+    }
+    if (typeof Swal !== "undefined") {
+        await Swal.fire({ icon: "success", title: "Listo", text: data.message, confirmButtonColor: "#047857" });
+    }
+    window.location.reload();
+}
+
+async function validarBoleta(url, ref, monto) {
+    if (typeof Swal !== "undefined") {
+        const res = await Swal.fire({
+            icon: "question",
+            title: "¿Validar boleta?",
+            html: "Referencia <strong>" + ref + "</strong> por <strong>" + monto + "</strong>.<br>Se marcará el cobro como <strong>CONVERTIDO</strong> y se creará el pago en financings.",
+            showCancelButton: true,
+            confirmButtonText: "Sí, validar",
+            cancelButtonText: "Cancelar",
+            confirmButtonColor: "#047857"
+        });
+        if (!res.isConfirmed) return;
+    }
+    const fd = new FormData();
+    fd.append("accion", "VALIDAR");
+    await enviarAccionBoleta(url, fd);
+}
+
+async function rechazarBoleta(url, ref) {
+    let motivo = "";
+    if (typeof Swal !== "undefined") {
+        const res = await Swal.fire({
+            icon: "warning",
+            title: "Rechazar boleta " + ref,
+            input: "textarea",
+            inputLabel: "Motivo del rechazo (visible para el cobrador en la app)",
+            inputPlaceholder: "Ej. Foto borrosa, monto no coincide con depósito...",
+            showCancelButton: true,
+            confirmButtonText: "Rechazar boleta",
+            cancelButtonText: "Cancelar",
+            confirmButtonColor: "#A4161A",
+            inputValidator: (v) => (!v || !v.trim() ? "Debe escribir el motivo del rechazo." : null)
+        });
+        if (!res.isConfirmed) return;
+        motivo = res.value.trim();
+    } else {
+        motivo = (prompt("Motivo del rechazo:") || "").trim();
+        if (!motivo) return;
+    }
+    const fd = new FormData();
+    fd.append("accion", "RECHAZAR");
+    fd.append("motivo_rechazo", motivo);
+    await enviarAccionBoleta(url, fd);
+}
+</script>
+{% endblock %}

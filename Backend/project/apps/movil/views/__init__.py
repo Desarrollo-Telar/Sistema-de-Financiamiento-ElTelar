@@ -4,6 +4,8 @@ from .auth import (
     LogoutMovilAPIView,
     MeMovilAPIView,
     RefreshMovilAPIView,
+    RegistrarPinMovilAPIView,
+    RestablecerPinDispositivoAPIView,
     RevocarDispositivoAPIView,
 )
 from .cobros import (
@@ -16,14 +18,21 @@ from .cobros import (
     SyncPullMovilAPIView,
     ValidarBoletaAPIView,
 )
+from .ubicacion import (
+    RegistrarUbicacionMovilAPIView,
+    RutaCobradorAPIView,
+    UbicacionesActivasAPIView,
+)
 
 __all__ = [
     "LoginMovilAPIView",
+    "RegistrarPinMovilAPIView",
     "RefreshMovilAPIView",
     "MeMovilAPIView",
     "LogoutMovilAPIView",
     "DispositivosListAPIView",
     "RevocarDispositivoAPIView",
+    "RestablecerPinDispositivoAPIView",
     "CarteraMovilAPIView",
     "GestionCobroListCreateAPIView",
     "MarcarDepositoAPIView",
@@ -32,4 +41,7 @@ __all__ = [
     "ValidarBoletaAPIView",
     "SyncPullMovilAPIView",
     "CierreCajaHoyAPIView",
+    "RegistrarUbicacionMovilAPIView",
+    "UbicacionesActivasAPIView",
+    "RutaCobradorAPIView",
 ]

@@ -1,3 +1,5 @@
+import uuid
+
 from django.conf import settings
 from django.contrib.auth import authenticate
 from django.shortcuts import get_object_or_404
@@ -12,6 +14,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from apps.actividades.utils import log_user_action
 from apps.users.models import User
 from project.send_mail import send_email_user_conect_or_disconect
+from project.telegram_bot import send_telegram_dispositivo_revocado
 
 from apps.movil.models import Dispositivo
 from apps.movil.permissions import (
@@ -25,6 +28,7 @@ from apps.movil.serializers import (
     LogoutMovilSerializer,
     PerfilMovilSerializer,
     RefreshMovilSerializer,
+    RegistrarPinMovilSerializer,
 )
 
 
@@ -32,11 +36,28 @@ def _offline_max_horas() -> int:
     return int(getattr(settings, "OFFLINE_MAX_HORAS", 72))
 
 
+def _serializar_estado_pin(disp: Dispositivo | None) -> dict:
+    if disp is None:
+        return {
+            "configurado": False,
+            "requiere_cambio": False,
+            "pin_salt": "",
+            "pin_hash": "",
+        }
+    return {
+        "configurado": disp.tiene_pin,
+        "requiere_cambio": bool(disp.requiere_cambio_pin),
+        "pin_salt": disp.pin_salt if disp.tiene_pin else "",
+        "pin_hash": disp.pin_hash if disp.tiene_pin else "",
+    }
+
+
 class LoginMovilAPIView(APIView):
     """
     POST /api/auth/login/
     Inicio de sesión online para la app móvil Flutter.
-    Valida credenciales, estado de usuario y registra/valida `Dispositivo`.
+    Vincula `(cobrador, device_id)`, valida revocación y devuelve el estado del PIN
+    (salt + hash PBKDF2) para evitar pedir "Crear PIN" en cada nuevo inicio de sesión.
     """
 
     permission_classes = [AllowAny]
@@ -64,16 +85,27 @@ class LoginMovilAPIView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        disp, created = Dispositivo.objects.get_or_create(
-            device_id=device_id,
-            defaults={"cobrador": user, "nombre": nombre_equipo},
-        )
-
-        if disp.revocado or disp.cobrador_id != user.id:
+        # Si el equipo físico fue revocado (ej. robo o pérdida), bloquear login
+        if Dispositivo.objects.filter(device_id=device_id, revocado=True).exists():
             return Response(
                 {
                     "code": "dispositivo_revocado",
-                    "detail": "Este dispositivo está revocado o vinculado a otro usuario.",
+                    "detail": "Este dispositivo ha sido revocado desde el panel administrativo.",
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        disp, created = Dispositivo.objects.get_or_create(
+            cobrador=user,
+            device_id=device_id,
+            defaults={"nombre": nombre_equipo},
+        )
+
+        if disp.revocado:
+            return Response(
+                {
+                    "code": "dispositivo_revocado",
+                    "detail": "Este dispositivo está revocado para este usuario.",
                 },
                 status=status.HTTP_403_FORBIDDEN,
             )
@@ -111,7 +143,72 @@ class LoginMovilAPIView(APIView):
                 "refresh": str(refresh),
                 "server_time": ahora.isoformat(),
                 "offline_max_horas": _offline_max_horas(),
+                "pin": _serializar_estado_pin(disp),
                 "usuario": PerfilMovilSerializer(user).data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class RegistrarPinMovilAPIView(APIView):
+    """
+    POST /api/auth/pin/
+    Guarda el verificador PBKDF2 (`pin_salt` + `pin_hash`) en el vínculo `(usuario, dispositivo)`.
+    El PIN nunca viaja ni se almacena en texto plano.
+    """
+
+    permission_classes = [DispositivoActivoPermission]
+
+    def post(self, request):
+        serializer = RegistrarPinMovilSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        disp = getattr(request, "dispositivo_movil", None)
+        if disp is None:
+            raw_device = serializer.validated_data.get("device_id") or (
+                request.headers.get("X-Device-Id") or ""
+            ).strip()
+            if not raw_device:
+                return Response(
+                    {"code": "dispositivo_requerido", "detail": "Debe enviar X-Device-Id o device_id."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            try:
+                dev_uuid = raw_device if isinstance(raw_device, uuid.UUID) else uuid.UUID(str(raw_device))
+            except ValueError:
+                return Response(
+                    {"code": "dispositivo_invalido", "detail": "device_id no es un UUID válido."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            disp = Dispositivo.objects.filter(cobrador=request.user, device_id=dev_uuid).first()
+            if disp is None or disp.revocado:
+                return Response(
+                    {"code": "dispositivo_revocado", "detail": "Dispositivo no registrado o revocado."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+        disp.pin_salt = serializer.validated_data["pin_salt"]
+        disp.pin_hash = serializer.validated_data["pin_hash"]
+        disp.pin_configurado_en = timezone.now()
+        disp.requiere_cambio_pin = False
+        disp.save(update_fields=["pin_salt", "pin_hash", "pin_configurado_en", "requiere_cambio_pin"])
+
+        try:
+            log_user_action(
+                user=request.user,
+                action="CONFIGURAR_PIN_MOVIL",
+                details=f"PIN offline configurado en dispositivo {disp.nombre or disp.device_id}.",
+                request=request,
+                category_name="Seguridad",
+                metadata={"dispositivo_id": disp.id, "device_id": str(disp.device_id)},
+            )
+        except Exception:
+            pass
+
+        return Response(
+            {
+                "detail": "PIN guardado correctamente para este dispositivo.",
+                "pin": _serializar_estado_pin(disp),
             },
             status=status.HTTP_200_OK,
         )
@@ -120,8 +217,7 @@ class LoginMovilAPIView(APIView):
 class RefreshMovilAPIView(APIView):
     """
     POST /api/auth/refresh/
-    Renueva el token de acceso JWT SIN rotar el refresh token (seguro ante red intermitente)
-    y verifica que el usuario siga activo y el dispositivo no esté revocado.
+    Renueva el token de acceso JWT SIN rotar el refresh token y valida revocación del dispositivo.
     """
 
     permission_classes = [AllowAny]
@@ -147,12 +243,10 @@ class RefreshMovilAPIView(APIView):
                 status=status.HTTP_401_UNAUTHORIZED,
             )
 
-        # Verificar que el dispositivo (por header o claim del token) no esté revocado
         validar_dispositivo_header(request, user, exigir_header=False)
         token_device_id = token.get("device_id")
         if token_device_id:
-            disp = Dispositivo.objects.filter(device_id=token_device_id).first()
-            if disp and (disp.revocado or disp.cobrador_id != user.id):
+            if Dispositivo.objects.filter(device_id=token_device_id, revocado=True).exists():
                 return Response(
                     {"code": "dispositivo_revocado", "detail": "El dispositivo ha sido revocado."},
                     status=status.HTTP_403_FORBIDDEN,
@@ -172,18 +266,19 @@ class RefreshMovilAPIView(APIView):
 class MeMovilAPIView(APIView):
     """
     GET /api/auth/me/
-    Devuelve perfil, rol, sucursal, permisos, `server_time` y `offline_max_horas`.
-    Sirve también para detectar revocación remota del dispositivo.
+    Devuelve perfil, rol, sucursal, permisos, estado del PIN, `server_time` y `offline_max_horas`.
     """
 
     permission_classes = [DispositivoActivoPermission]
 
     def get(self, request):
         ahora = timezone.localtime(timezone.now())
+        disp = getattr(request, "dispositivo_movil", None)
         return Response(
             {
                 "server_time": ahora.isoformat(),
                 "offline_max_horas": _offline_max_horas(),
+                "pin": _serializar_estado_pin(disp),
                 "usuario": PerfilMovilSerializer(request.user).data,
             },
             status=status.HTTP_200_OK,
@@ -264,7 +359,7 @@ class RevocarDispositivoAPIView(APIView):
     permission_classes = [EsSupervisorMovilPermission]
 
     def post(self, request, pk):
-        disp = get_object_or_404(Dispositivo, pk=pk)
+        disp = get_object_or_404(Dispositivo.objects.select_related("cobrador"), pk=pk)
         revocar = request.data.get("revocado", True)
         if isinstance(revocar, str):
             revocar = revocar.lower() not in ("false", "0", "no")
@@ -279,6 +374,42 @@ class RevocarDispositivoAPIView(APIView):
                 user=request.user,
                 action="REVOCAR_DISPOSITIVO_MOVIL" if disp.revocado else "REACTIVAR_DISPOSITIVO_MOVIL",
                 details=f"Dispositivo {disp.device_id} de {disp.cobrador} {'revocado' if disp.revocado else 'reactivado'}.",
+                request=request,
+                category_name="Seguridad",
+                metadata={"dispositivo_id": disp.id, "device_id": str(disp.device_id)},
+            )
+        except Exception:
+            pass
+
+        try:
+            send_telegram_dispositivo_revocado(disp, request.user)
+        except Exception:
+            pass
+
+        return Response(DispositivoSerializer(disp).data, status=status.HTTP_200_OK)
+
+
+class RestablecerPinDispositivoAPIView(APIView):
+    """
+    POST /api/movil/dispositivos/<pk>/restablecer-pin/
+    Limpia el verificador PBKDF2 del dispositivo y fuerza creación de un nuevo PIN en el próximo login.
+    """
+
+    permission_classes = [EsSupervisorMovilPermission]
+
+    def post(self, request, pk):
+        disp = get_object_or_404(Dispositivo.objects.select_related("cobrador"), pk=pk)
+        disp.pin_salt = ""
+        disp.pin_hash = ""
+        disp.pin_configurado_en = None
+        disp.requiere_cambio_pin = True
+        disp.save(update_fields=["pin_salt", "pin_hash", "pin_configurado_en", "requiere_cambio_pin"])
+
+        try:
+            log_user_action(
+                user=request.user,
+                action="RESTABLECER_PIN_MOVIL",
+                details=f"PIN restablecido para {disp.cobrador} en dispositivo {disp.device_id}.",
                 request=request,
                 category_name="Seguridad",
                 metadata={"dispositivo_id": disp.id, "device_id": str(disp.device_id)},

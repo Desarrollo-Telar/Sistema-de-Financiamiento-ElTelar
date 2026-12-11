@@ -1,0 +1,132 @@
+{% extends 'movil/base_movil.html' %}
+
+{% block movil_heading %}Cierres de Caja por Cobrador{% endblock %}
+{% block movil_subheading %}Totales oficiales sincronizados desde campo (reemplazan el cierre estimado de la app móvil){% endblock %}
+
+{% block movil_body %}
+<div class="mv-kpi-grid">
+    <div class="mv-kpi">
+        <span class="mv-kpi-label">Efectivo pendiente</span>
+        <span class="mv-kpi-value text-red">Q {{ kpi_pendiente_fmt }}</span>
+    </div>
+    <div class="mv-kpi">
+        <span class="mv-kpi-label">En trámite de depósito</span>
+        <span class="mv-kpi-value text-amber">Q {{ kpi_tramite_fmt }}</span>
+    </div>
+    <div class="mv-kpi">
+        <span class="mv-kpi-label">Efectivo convertido</span>
+        <span class="mv-kpi-value text-emerald">Q {{ kpi_convertido_fmt }}</span>
+    </div>
+    <div class="mv-kpi">
+        <span class="mv-kpi-label">Total depósitos</span>
+        <span class="mv-kpi-value">Q {{ kpi_depositos_fmt }}</span>
+    </div>
+</div>
+
+<div class="mv-card">
+    <form method="get" class="mv-filter-bar">
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <input type="date" name="fecha" value="{{ fecha_filtro }}" class="mv-input" onchange="this.form.submit()">
+            <select name="estado" class="mv-input" onchange="this.form.submit()">
+                <option value="TODOS" {% if estado_filtro == 'TODOS' %}selected{% endif %}>Todos los estados</option>
+                <option value="ABIERTO" {% if estado_filtro == 'ABIERTO' %}selected{% endif %}>Abierto</option>
+                <option value="CERRADO" {% if estado_filtro == 'CERRADO' %}selected{% endif %}>Cerrado</option>
+                <option value="CONCILIADO" {% if estado_filtro == 'CONCILIADO' %}selected{% endif %}>Conciliado</option>
+            </select>
+            <input
+                type="text"
+                name="q"
+                value="{{ q }}"
+                class="mv-input"
+                placeholder="Buscar cobrador o sucursal..."
+                style="min-width: 240px;"
+            >
+            <button type="submit" class="mv-btn mv-btn-primary">
+                <i class="bi bi-search"></i> Filtrar
+            </button>
+        </div>
+        <span class="small text-muted">{{ cierres|length }} cobrador(es) con actividad</span>
+    </form>
+
+    {% if cierres %}
+    <div class="table-responsive">
+        <table class="mv-table">
+            <thead>
+                <tr>
+                    <th>Cobrador</th>
+                    <th>Cobros</th>
+                    <th>Efectivo Pendiente</th>
+                    <th>En Trámite</th>
+                    <th>Convertido</th>
+                    <th>Depósitos</th>
+                    <th>Estado</th>
+                    <th class="text-end">Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for c in cierres %}
+                <tr>
+                    <td>
+                        <div class="fw-semibold">{{ c.cobrador.get_full_name }}</div>
+                        <div class="small text-muted">
+                            @{{ c.cobrador.username }}{% if c.sucursal %} · {{ c.sucursal.nombre }}{% endif %}
+                        </div>
+                    </td>
+                    <td class="fw-bold">{{ c.cantidad_cobros }}</td>
+                    <td class="fw-bold text-danger">Q {{ c.efectivo_pendiente_fmt }}</td>
+                    <td>Q {{ c.en_tramite_fmt }}</td>
+                    <td class="fw-semibold text-success">Q {{ c.convertido_fmt }}</td>
+                    <td>Q {{ c.depositos_fmt }}</td>
+                    <td>
+                        {% if c.estado == 'CONCILIADO' %}
+                            <span class="mv-pill mv-pill-ok"><i class="bi bi-check-circle-fill"></i> Conciliado</span>
+                        {% elif c.estado == 'CERRADO' %}
+                            <span class="mv-pill mv-pill-neutral"><i class="bi bi-lock-fill"></i> Cerrado</span>
+                        {% else %}
+                            <span class="mv-pill mv-pill-pending"><i class="bi bi-unlock-fill"></i> Abierto</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end">
+                        <div class="d-inline-flex flex-wrap gap-1 justify-content-end">
+                            <form method="post" action="{% url 'movil_web:cierre_accion' c.id %}" class="d-inline">
+                                {% csrf_token %}
+                                <input type="hidden" name="accion" value="RECALCULAR">
+                                <button type="submit" class="mv-btn" title="Recalcular desde los cobros sincronizados">
+                                    <i class="bi bi-arrow-repeat"></i>
+                                </button>
+                            </form>
+                            {% if c.estado == 'ABIERTO' %}
+                            <form method="post" action="{% url 'movil_web:cierre_accion' c.id %}" class="d-inline">
+                                {% csrf_token %}
+                                <input type="hidden" name="accion" value="CERRAR">
+                                <button type="submit" class="mv-btn">Cerrar</button>
+                            </form>
+                            {% endif %}
+                            {% if c.estado != 'CONCILIADO' %}
+                            <form method="post" action="{% url 'movil_web:cierre_accion' c.id %}" class="d-inline">
+                                {% csrf_token %}
+                                <input type="hidden" name="accion" value="CONCILIAR">
+                                <button type="submit" class="mv-btn mv-btn-ok">Conciliar</button>
+                            </form>
+                            {% else %}
+                            <form method="post" action="{% url 'movil_web:cierre_accion' c.id %}" class="d-inline">
+                                {% csrf_token %}
+                                <input type="hidden" name="accion" value="REABRIR">
+                                <button type="submit" class="mv-btn">Reabrir</button>
+                            </form>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="mv-empty">
+        <i class="bi bi-calendar-x fs-2 d-block mb-2"></i>
+        No hay cierres de caja registrados para el {{ fecha_filtro }}.
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

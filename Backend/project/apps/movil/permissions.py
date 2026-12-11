@@ -45,18 +45,27 @@ def validar_dispositivo_header(request, user, exigir_header: bool = False):
             detail={"code": "dispositivo_invalido", "detail": "El encabezado X-Device-Id no es un UUID válido."}
         )
 
-    dispositivo = Dispositivo.objects.filter(device_id=device_uuid).first()
+    # Si el equipo completo fue marcado como revocado en algún registro previo, bloquear
+    if Dispositivo.objects.filter(device_id=device_uuid, revocado=True).exists():
+        raise PermissionDenied(
+            detail={
+                "code": "dispositivo_revocado",
+                "detail": "Este dispositivo ha sido revocado desde el panel administrativo.",
+            }
+        )
+
+    dispositivo = Dispositivo.objects.filter(device_id=device_uuid, cobrador=user).first()
     if dispositivo is None:
         if exigir_header:
             raise PermissionDenied(
                 detail={
                     "code": "dispositivo_no_registrado",
-                    "detail": "El dispositivo no está registrado. Inicie sesión nuevamente.",
+                    "detail": "El dispositivo no está vinculado a este usuario. Inicie sesión nuevamente.",
                 }
             )
         return None
 
-    if dispositivo.revocado or dispositivo.cobrador_id != user.id:
+    if dispositivo.revocado:
         raise PermissionDenied(
             detail={
                 "code": "dispositivo_revocado",

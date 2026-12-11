@@ -3,6 +3,7 @@
 from pathlib import Path
 import os.path
 import os
+import sys
 
 from datetime import timedelta
 
@@ -336,3 +337,23 @@ AWS_S3_FILE_OVERWRITE = False
 AWS_DEFAULT_ACL = None
 
 DEFAULT_FILE_STORAGE = "storages.backends.s3boto3.S3Boto3Storage"
+
+# Configuración aislada para ejecución de pruebas (`python manage.py test`)
+# Evita tocar la BD de Heroku (sin permiso CREATEDB), MinIO de producción, Redis o envíos reales.
+if "test" in sys.argv:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": ":memory:",
+        }
+    }
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        }
+    }
+    DEFAULT_FILE_STORAGE = "django.core.files.storage.FileSystemStorage"
+    EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+    TELEGRAM_ENABLED = False
+    ALLOWED_ACCESS_START_HOUR = 0
+    ALLOWED_ACCESS_END_HOUR = 24

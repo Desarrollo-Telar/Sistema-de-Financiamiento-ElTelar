@@ -7,6 +7,7 @@ from .models import (
     DocumentoNotificacionCliente,
     GestionCobro,
     OperacionIdempotente,
+    UbicacionCobrador,
 )
 
 
@@ -28,13 +29,32 @@ def reactivar_dispositivos(modeladmin, request, queryset):
     )
 
 
+@admin.action(description="Restablecer PIN de dispositivos seleccionados")
+def restablecer_pin_dispositivos(modeladmin, request, queryset):
+    queryset.update(
+        pin_salt="",
+        pin_hash="",
+        pin_configurado_en=None,
+        requiere_cambio_pin=True,
+    )
+
+
 @admin.register(Dispositivo)
 class DispositivoAdmin(admin.ModelAdmin):
-    list_display = ("device_id", "cobrador", "nombre", "revocado", "ultimo_acceso", "revocado_en")
-    list_filter = ("revocado",)
+    list_display = (
+        "device_id",
+        "cobrador",
+        "nombre",
+        "tiene_pin",
+        "requiere_cambio_pin",
+        "revocado",
+        "ultimo_acceso",
+        "revocado_en",
+    )
+    list_filter = ("revocado", "requiere_cambio_pin")
     search_fields = ("device_id", "nombre", "cobrador__username", "cobrador__first_name", "cobrador__last_name")
-    readonly_fields = ("creado_en", "ultimo_acceso")
-    actions = [revocar_dispositivos, reactivar_dispositivos]
+    readonly_fields = ("creado_en", "ultimo_acceso", "pin_configurado_en")
+    actions = [revocar_dispositivos, reactivar_dispositivos, restablecer_pin_dispositivos]
 
 
 @admin.register(GestionCobro)
@@ -102,3 +122,19 @@ class OperacionIdempotenteAdmin(admin.ModelAdmin):
     list_filter = ("status_code",)
     search_fields = ("idempotency_key", "endpoint", "usuario__username")
     readonly_fields = ("creado_en",)
+
+
+@admin.register(UbicacionCobrador)
+class UbicacionCobradorAdmin(admin.ModelAdmin):
+    list_display = (
+        "cobrador",
+        "latitud",
+        "longitud",
+        "precision_metros",
+        "bateria_porcentaje",
+        "evento",
+        "capturado_en",
+    )
+    list_filter = ("evento", "capturado_en")
+    search_fields = ("cobrador__username", "cobrador__first_name", "cobrador__last_name", "device_id")
+    readonly_fields = ("recibido_en",)

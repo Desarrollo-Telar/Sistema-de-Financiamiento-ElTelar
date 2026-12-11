@@ -8,6 +8,7 @@ from .models import (
     Dispositivo,
     DocumentoNotificacionCliente,
     GestionCobro,
+    UbicacionCobrador,
 )
 from .services import obtener_permisos_usuario_movil
 
@@ -75,9 +76,29 @@ class LogoutMovilSerializer(serializers.Serializer):
     refresh = serializers.CharField(required=False, allow_blank=True, default="")
 
 
+class RegistrarPinMovilSerializer(serializers.Serializer):
+    device_id = serializers.UUIDField(required=False)
+    pin_salt = serializers.CharField(required=True, max_length=128)
+    pin_hash = serializers.CharField(required=True, max_length=256)
+
+    def validate_pin_salt(self, value):
+        v = value.strip()
+        if len(v) < 8:
+            raise serializers.ValidationError("El pin_salt no tiene un formato válido.")
+        return v
+
+    def validate_pin_hash(self, value):
+        v = value.strip()
+        if len(v) < 16:
+            raise serializers.ValidationError("El pin_hash no tiene un formato válido.")
+        return v
+
+
 class DispositivoSerializer(serializers.ModelSerializer):
     cobrador_nombre = serializers.SerializerMethodField()
     cobrador_username = serializers.CharField(source="cobrador.username", read_only=True)
+    tiene_pin = serializers.BooleanField(read_only=True)
+    google_maps_url = serializers.CharField(read_only=True)
 
     class Meta:
         model = Dispositivo
@@ -88,9 +109,18 @@ class DispositivoSerializer(serializers.ModelSerializer):
             "cobrador_username",
             "cobrador_nombre",
             "nombre",
+            "tiene_pin",
+            "requiere_cambio_pin",
+            "pin_configurado_en",
             "revocado",
             "revocado_en",
             "ultimo_acceso",
+            "ultima_latitud",
+            "ultima_longitud",
+            "ultima_precision_metros",
+            "ultima_bateria",
+            "ultima_ubicacion_at",
+            "google_maps_url",
             "creado_en",
         ]
 
@@ -161,6 +191,8 @@ class GestionCobroSerializer(serializers.ModelSerializer):
             "metodo_pago_original",
             "estado_conversion",
             "observaciones",
+            "latitud",
+            "longitud",
             "creado_local_at",
             "creado_en",
             "actualizado_en",
@@ -195,6 +227,12 @@ class GestionCobroCreateSerializer(serializers.Serializer):
         required=False,
     )
     observaciones = serializers.CharField(required=False, allow_blank=True, default="")
+    latitud = serializers.DecimalField(
+        max_digits=10, decimal_places=7, required=False, allow_null=True, min_value=-90, max_value=90
+    )
+    longitud = serializers.DecimalField(
+        max_digits=10, decimal_places=7, required=False, allow_null=True, min_value=-180, max_value=180
+    )
     creado_local_at = serializers.DateTimeField(required=False)
 
     def validate(self, attrs):
@@ -268,7 +306,7 @@ class DocumentoNotificacionCreateSerializer(serializers.Serializer):
 class ValidarBoletaSerializer(serializers.Serializer):
     accion = serializers.ChoiceField(choices=["VALIDAR", "RECHAZAR"])
     motivo_rechazo = serializers.CharField(required=False, allow_blank=True, default="")
-    crear_pago = serializers.BooleanField(required=False, default=False)
+    crear_pago = serializers.BooleanField(required=False, default=True)
 
     def validate(self, attrs):
         if attrs["accion"] == "RECHAZAR" and not attrs.get("motivo_rechazo", "").strip():
@@ -300,3 +338,42 @@ class CierreCajaSerializer(serializers.ModelSerializer):
 
     def get_es_estimado(self, obj):
         return False
+
+
+class UbicacionInputSerializer(serializers.Serializer):
+    latitud = serializers.DecimalField(
+        max_digits=10, decimal_places=7, min_value=-90, max_value=90
+    )
+    longitud = serializers.DecimalField(
+        max_digits=10, decimal_places=7, min_value=-180, max_value=180
+    )
+    precision_metros = serializers.FloatField(required=False, allow_null=True, min_value=0)
+    velocidad_mps = serializers.FloatField(required=False, allow_null=True, min_value=0)
+    bateria_porcentaje = serializers.IntegerField(required=False, allow_null=True, min_value=0, max_value=100)
+    evento = serializers.ChoiceField(
+        choices=UbicacionCobrador.EVENTOS,
+        required=False,
+        default=UbicacionCobrador.EVENTO_PING,
+    )
+    capturado_en = serializers.DateTimeField(required=False)
+
+
+class UbicacionCobradorSerializer(serializers.ModelSerializer):
+    google_maps_url = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = UbicacionCobrador
+        fields = [
+            "id",
+            "cobrador",
+            "device_id",
+            "latitud",
+            "longitud",
+            "precision_metros",
+            "velocidad_mps",
+            "bateria_porcentaje",
+            "evento",
+            "capturado_en",
+            "recibido_en",
+            "google_maps_url",
+        ]

@@ -1,0 +1,186 @@
+{% extends 'movil/base_movil.html' %}
+
+{% block movil_heading %}Dispositivos Móviles y Control de PIN{% endblock %}
+{% block movil_subheading %}Revoque equipos perdidos o robados y restablezca el PIN offline de un cobrador{% endblock %}
+
+{% block movil_body %}
+<div class="mv-kpi-grid">
+    <div class="mv-kpi">
+        <span class="mv-kpi-label">Dispositivos registrados</span>
+        <span class="mv-kpi-value">{{ kpi_total }}</span>
+    </div>
+    <div class="mv-kpi">
+        <span class="mv-kpi-label">Activos</span>
+        <span class="mv-kpi-value text-emerald">{{ kpi_activos }}</span>
+    </div>
+    <div class="mv-kpi">
+        <span class="mv-kpi-label">Con PIN guardado</span>
+        <span class="mv-kpi-value">{{ kpi_con_pin }}</span>
+    </div>
+    <div class="mv-kpi">
+        <span class="mv-kpi-label">Revocados</span>
+        <span class="mv-kpi-value text-red">{{ kpi_revocados }}</span>
+    </div>
+</div>
+
+<div class="mv-card">
+    <form method="get" class="mv-filter-bar">
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <select name="estado" class="mv-input" onchange="this.form.submit()">
+                <option value="TODOS" {% if estado_filtro == 'TODOS' %}selected{% endif %}>Todos</option>
+                <option value="ACTIVOS" {% if estado_filtro == 'ACTIVOS' %}selected{% endif %}>Activos</option>
+                <option value="REVOCADOS" {% if estado_filtro == 'REVOCADOS' %}selected{% endif %}>Revocados</option>
+            </select>
+            <input
+                type="text"
+                name="q"
+                value="{{ q }}"
+                class="mv-input"
+                placeholder="Buscar cobrador, equipo o device_id..."
+                style="min-width: 260px;"
+            >
+            <button type="submit" class="mv-btn mv-btn-primary">
+                <i class="bi bi-search"></i> Filtrar
+            </button>
+        </div>
+        <span class="small text-muted">{{ dispositivos|length }} dispositivo(s)</span>
+    </form>
+
+    {% if dispositivos %}
+    <div class="table-responsive">
+        <table class="mv-table">
+            <thead>
+                <tr>
+                    <th>Cobrador</th>
+                    <th>Equipo / Device ID</th>
+                    <th>Estado PIN</th>
+                    <th>Último acceso</th>
+                    <th>Estado</th>
+                    <th class="text-end">Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for d in dispositivos %}
+                <tr>
+                    <td>
+                        <div class="fw-semibold">{{ d.cobrador.get_full_name }}</div>
+                        <div class="small text-muted">
+                            @{{ d.cobrador.username }}
+                            {% if d.cobrador.rol %} · {{ d.cobrador.rol.role_name }}{% endif %}
+                        </div>
+                    </td>
+                    <td>
+                        <div class="fw-semibold">{{ d.nombre|default:"Equipo sin nombre" }}</div>
+                        <div class="small text-muted font-monospace">{{ d.device_id }}</div>
+                    </td>
+                    <td>
+                        {% if d.requiere_cambio_pin %}
+                            <span class="mv-pill mv-pill-pending"><i class="bi bi-key"></i> Cambio requerido</span>
+                        {% elif d.tiene_pin %}
+                            <span class="mv-pill mv-pill-ok"><i class="bi bi-shield-lock-fill"></i> Configurado</span>
+                        {% else %}
+                            <span class="mv-pill mv-pill-neutral">Sin PIN</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div>{{ d.ultimo_acceso|date:"d/m/Y H:i" }}</div>
+                        <div class="small text-muted">Alta: {{ d.creado_en|date:"d/m/Y" }}</div>
+                    </td>
+                    <td>
+                        {% if d.revocado %}
+                            <span class="mv-pill mv-pill-danger"><i class="bi bi-slash-circle-fill"></i> Revocado</span>
+                            {% if d.revocado_en %}
+                            <div class="small text-muted mt-1">{{ d.revocado_en|date:"d/m/Y H:i" }}</div>
+                            {% endif %}
+                        {% else %}
+                            <span class="mv-pill mv-pill-ok"><i class="bi bi-check-circle-fill"></i> Activo</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end">
+                        <div class="d-inline-flex flex-wrap gap-1 justify-content-end">
+                            <button
+                                type="button"
+                                class="mv-btn"
+                                onclick="ejecutarAccionDispositivo('{% url 'movil_web:dispositivo_accion' d.id %}', 'RESTABLECER_PIN', '¿Restablecer el PIN de {{ d.cobrador.get_full_name|escapejs }}?', 'Se borrará el PIN guardado y deberá crear uno nuevo en su próximo inicio de sesión online.')"
+                            >
+                                <i class="bi bi-key"></i> Restablecer PIN
+                            </button>
+                            {% if d.revocado %}
+                            <button
+                                type="button"
+                                class="mv-btn mv-btn-ok"
+                                onclick="ejecutarAccionDispositivo('{% url 'movil_web:dispositivo_accion' d.id %}', 'REACTIVAR', '¿Reactivar dispositivo?', 'El equipo volverá a tener acceso al iniciar sesión.')"
+                            >
+                                <i class="bi bi-check2"></i> Reactivar
+                            </button>
+                            {% else %}
+                            <button
+                                type="button"
+                                class="mv-btn mv-btn-danger-outline"
+                                onclick="ejecutarAccionDispositivo('{% url 'movil_web:dispositivo_accion' d.id %}', 'REVOCAR', '¿Revocar este dispositivo?', 'Al reconectarse, la app bloqueará el acceso y exigirá re-autenticación.')"
+                            >
+                                <i class="bi bi-slash-circle"></i> Revocar
+                            </button>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="mv-empty">
+        <i class="bi bi-phone fs-2 d-block mb-2"></i>
+        No se encontraron dispositivos móviles registrados.
+    </div>
+    {% endif %}
+</div>
+
+<input type="hidden" id="mv_csrf_token" value="{{ csrf_token }}">
+{% endblock %}
+
+{% block js %}
+<script>
+async function ejecutarAccionDispositivo(url, accion, titulo, texto) {
+    if (typeof Swal !== "undefined") {
+        const confirmacion = await Swal.fire({
+            icon: accion === "REVOCAR" ? "warning" : "question",
+            title: titulo,
+            text: texto,
+            showCancelButton: true,
+            confirmButtonText: "Sí, continuar",
+            cancelButtonText: "Cancelar",
+            confirmButtonColor: accion === "REACTIVAR" ? "#047857" : "#A4161A"
+        });
+        if (!confirmacion.isConfirmed) return;
+    }
+
+    const csrfEl = document.getElementById("mv_csrf_token");
+    const fd = new FormData();
+    fd.append("accion", accion);
+
+    const resp = await fetch(url, {
+        method: "POST",
+        headers: {
+            "X-Requested-With": "XMLHttpRequest",
+            "X-CSRFToken": csrfEl ? csrfEl.value : ""
+        },
+        body: fd
+    });
+    const data = await resp.json().catch(() => ({ ok: false, error: "Error inesperado." }));
+    if (!resp.ok || !data.ok) {
+        if (typeof Swal !== "undefined") {
+            Swal.fire({ icon: "error", title: "Error", text: data.error || "No se pudo completar.", confirmButtonColor: "#A4161A" });
+        } else {
+            alert(data.error || "No se pudo completar.");
+        }
+        return;
+    }
+    if (typeof Swal !== "undefined") {
+        await Swal.fire({ icon: "success", title: "Actualizado", text: data.message, confirmButtonColor: "#047857" });
+    }
+    window.location.reload();
+}
+</script>
+{% endblock %}

@@ -23,7 +23,7 @@ class Dispositivo(models.Model):
         verbose_name="Cobrador / Usuario",
     )
     device_id = models.UUIDField(
-        unique=True,
+        db_index=True,
         verbose_name="ID del Dispositivo (UUID)",
     )
     nombre = models.CharField(
@@ -31,6 +31,27 @@ class Dispositivo(models.Model):
         blank=True,
         default="",
         verbose_name="Nombre del Equipo",
+    )
+    pin_salt = models.CharField(
+        max_length=128,
+        blank=True,
+        default="",
+        verbose_name="Salt del PIN (PBKDF2)",
+    )
+    pin_hash = models.CharField(
+        max_length=256,
+        blank=True,
+        default="",
+        verbose_name="Hash del PIN (PBKDF2)",
+    )
+    pin_configurado_en = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="Fecha Configuración PIN",
+    )
+    requiere_cambio_pin = models.BooleanField(
+        default=False,
+        verbose_name="Requiere Cambio de PIN",
     )
     ultimo_acceso = models.DateTimeField(
         auto_now=True,
@@ -57,11 +78,52 @@ class Dispositivo(models.Model):
         related_name="dispositivos_revocados",
         verbose_name="Revocado Por",
     )
+    ultima_latitud = models.DecimalField(
+        max_digits=10,
+        decimal_places=7,
+        null=True,
+        blank=True,
+        verbose_name="Última Latitud",
+    )
+    ultima_longitud = models.DecimalField(
+        max_digits=10,
+        decimal_places=7,
+        null=True,
+        blank=True,
+        verbose_name="Última Longitud",
+    )
+    ultima_precision_metros = models.FloatField(
+        null=True,
+        blank=True,
+        verbose_name="Última Precisión (m)",
+    )
+    ultima_bateria = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        verbose_name="Última Batería (%)",
+    )
+    ultima_ubicacion_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        db_index=True,
+        verbose_name="Fecha Última Ubicación",
+    )
 
     class Meta:
         verbose_name = "Dispositivo Móvil"
         verbose_name_plural = "Dispositivos Móviles"
+        unique_together = ("cobrador", "device_id")
         ordering = ["-ultimo_acceso"]
+
+    @property
+    def tiene_pin(self) -> bool:
+        return bool(self.pin_salt and self.pin_hash and not self.requiere_cambio_pin)
+
+    @property
+    def google_maps_url(self) -> str | None:
+        if self.ultima_latitud is None or self.ultima_longitud is None:
+            return None
+        return f"https://www.google.com/maps?q={self.ultima_latitud},{self.ultima_longitud}"
 
     def __str__(self):
         estado = "REVOCADO" if self.revocado else "ACTIVO"
@@ -162,6 +224,20 @@ class GestionCobro(models.Model):
         blank=True,
         default="",
         verbose_name="Observaciones",
+    )
+    latitud = models.DecimalField(
+        max_digits=10,
+        decimal_places=7,
+        null=True,
+        blank=True,
+        verbose_name="Latitud del Cobro",
+    )
+    longitud = models.DecimalField(
+        max_digits=10,
+        decimal_places=7,
+        null=True,
+        blank=True,
+        verbose_name="Longitud del Cobro",
     )
     creado_local_at = models.DateTimeField(
         default=timezone.now,
@@ -392,3 +468,99 @@ class OperacionIdempotente(models.Model):
 
     def __str__(self):
         return f"{self.idempotency_key} ({self.endpoint} -> {self.status_code})"
+
+
+class UbicacionCobrador(models.Model):
+    """
+    Historial de ubicaciones GPS reportadas por la app móvil (online en tiempo real
+    o sincronizadas en lote tras trabajar sin señal).
+    """
+
+    EVENTO_PING = "PING"
+    EVENTO_LOGIN = "LOGIN"
+    EVENTO_COBRO = "COBRO"
+    EVENTO_DEPOSITO = "DEPOSITO"
+    EVENTO_BOLETA = "BOLETA"
+    EVENTOS = [
+        (EVENTO_PING, "Ping periódico"),
+        (EVENTO_LOGIN, "Inicio de sesión"),
+        (EVENTO_COBRO, "Registro de cobro"),
+        (EVENTO_DEPOSITO, "En camino a depósito"),
+        (EVENTO_BOLETA, "Adjuntar boleta"),
+    ]
+
+    cobrador = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="ubicaciones_moviles",
+        verbose_name="Cobrador",
+    )
+    dispositivo = models.ForeignKey(
+        Dispositivo,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="ubicaciones",
+        verbose_name="Dispositivo",
+    )
+    device_id = models.UUIDField(
+        null=True,
+        blank=True,
+        db_index=True,
+        verbose_name="UUID Dispositivo",
+    )
+    latitud = models.DecimalField(
+        max_digits=10,
+        decimal_places=7,
+        verbose_name="Latitud",
+    )
+    longitud = models.DecimalField(
+        max_digits=10,
+        decimal_places=7,
+        verbose_name="Longitud",
+    )
+    precision_metros = models.FloatField(
+        null=True,
+        blank=True,
+        verbose_name="Precisión (m)",
+    )
+    velocidad_mps = models.FloatField(
+        null=True,
+        blank=True,
+        verbose_name="Velocidad (m/s)",
+    )
+    bateria_porcentaje = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        verbose_name="Batería (%)",
+    )
+    evento = models.CharField(
+        max_length=20,
+        choices=EVENTOS,
+        default=EVENTO_PING,
+        verbose_name="Evento",
+    )
+    capturado_en = models.DateTimeField(
+        default=timezone.now,
+        db_index=True,
+        verbose_name="Fecha/Hora Captura GPS",
+    )
+    recibido_en = models.DateTimeField(
+        auto_now_add=True,
+        verbose_name="Fecha/Hora Recepción",
+    )
+
+    class Meta:
+        verbose_name = "Ubicación de Cobrador"
+        verbose_name_plural = "Ubicaciones de Cobradores"
+        ordering = ["-capturado_en"]
+        indexes = [
+            models.Index(fields=["cobrador", "capturado_en"]),
+        ]
+
+    @property
+    def google_maps_url(self) -> str:
+        return f"https://www.google.com/maps?q={self.latitud},{self.longitud}"
+
+    def __str__(self):
+        return f"{self.cobrador} ({self.latitud}, {self.longitud}) · {self.evento}"

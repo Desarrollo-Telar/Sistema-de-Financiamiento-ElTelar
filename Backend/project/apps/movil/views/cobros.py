@@ -11,9 +11,9 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.actividades.utils import log_user_action
 from apps.customers.models import CreditCounselor
-from apps.financings.models import Credit, Payment, PaymentPlan
+from apps.financings.models import Credit, PaymentPlan
+from project.telegram_bot import send_telegram_boleta_movil
 
 from apps.movil.models import (
     DocumentoNotificacionCliente,
@@ -34,8 +34,10 @@ from apps.movil.serializers import (
 from apps.movil.services import (
     buscar_respuesta_idempotente,
     guardar_respuesta_idempotente,
+    procesar_validacion_boleta,
     recalcular_cierre_caja,
 )
+from apps.movil.views.ubicacion import registrar_puntos_ubicacion
 
 MAX_IMAGE_BYTES = 10 * 1024 * 1024  # 10 MB
 
@@ -73,7 +75,7 @@ class CarteraMovilAPIView(APIView):
             "customer_id", "sucursal", "asesor_de_credito"
         )
 
-        if role_name == "Asesor de Crédito":
+        if role_name in ("Asesor de Crédito", "Cobrador"):
             asesor = CreditCounselor.objects.filter(usuario=user).first()
             if asesor is not None:
                 creditos_qs = creditos_qs.filter(asesor_de_credito=asesor)
@@ -81,6 +83,10 @@ class CarteraMovilAPIView(APIView):
                 creditos_qs = creditos_qs.filter(sucursal_id=user.sucursal_id)
         elif user.sucursal_id and role_name not in ("Administrador", "Programador"):
             creditos_qs = creditos_qs.filter(sucursal_id=user.sucursal_id)
+
+        updated_after = _parse_iso_datetime(request.query_params.get("updated_after"))
+        if updated_after is not None:
+            creditos_qs = creditos_qs.filter(fecha_actualizacion__gte=updated_after.date())
 
         creditos = list(creditos_qs.order_by("id"))
         credit_ids = [c.id for c in creditos]
@@ -233,8 +239,24 @@ class GestionCobroListCreateAPIView(APIView):
                 metodo_pago_original=v["metodo_pago_original"],
                 estado_conversion=GestionCobro.CONV_SIN_CONVERTIR,
                 observaciones=v.get("observaciones", ""),
+                latitud=v.get("latitud"),
+                longitud=v.get("longitud"),
                 creado_local_at=creado_local,
             )
+            if v.get("latitud") is not None and v.get("longitud") is not None:
+                registrar_puntos_ubicacion(
+                    user=request.user,
+                    dispositivo=disp,
+                    puntos=[
+                        {
+                            "latitud": v["latitud"],
+                            "longitud": v["longitud"],
+                            "evento": "COBRO",
+                            "capturado_en": creado_local,
+                        }
+                    ],
+                    device_uuid=device_uuid,
+                )
             fecha_local = timezone.localtime(cobro.creado_local_at).date()
             recalcular_cierre_caja(request.user, fecha=fecha_local)
 
@@ -392,6 +414,11 @@ class SubirImagenBoletaAPIView(APIView):
         boleta.imagen = archivo
         boleta.save(update_fields=["imagen", "actualizado_en"])
 
+        try:
+            send_telegram_boleta_movil(boleta, evento="PENDIENTE")
+        except Exception:
+            pass
+
         return Response(DocumentoNotificacionSerializer(boleta).data, status=status.HTTP_200_OK)
 
 
@@ -399,7 +426,7 @@ class ValidarBoletaAPIView(APIView):
     """
     POST /api/boletas/<boleta_id>/validar/
     Endpoint administrativo para aprobar o rechazar una boleta enviada desde campo.
-    - VALIDAR  -> boleta VALIDADA, cobro CONVERTIDO (+ Payment opcional si `crear_pago=true`).
+    - VALIDAR  -> boleta VALIDADA, cobro CONVERTIDO + Payment en financings (por defecto).
     - RECHAZAR -> boleta RECHAZADA con motivo_rechazo, cobro vuelve a SIN_CONVERTIR.
     """
 
@@ -408,71 +435,26 @@ class ValidarBoletaAPIView(APIView):
     def post(self, request, boleta_id):
         boleta = get_object_or_404(
             DocumentoNotificacionCliente.objects.select_related(
-                "cobro", "cobro__cobrador", "cobro__credito", "cobro__cliente"
+                "cobro", "cobro__cobrador", "cobro__credito", "cobro__cliente", "cobro__sucursal"
             ),
             id=boleta_id,
         )
 
         serializer = ValidarBoletaSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        accion = serializer.validated_data["accion"]
-        motivo = serializer.validated_data.get("motivo_rechazo", "").strip()
-        crear_pago = serializer.validated_data.get("crear_pago", False)
 
-        cobro = boleta.cobro
-        ahora = timezone.now()
-
-        with transaction.atomic():
-            if accion == "VALIDAR":
-                boleta.estado_validacion = DocumentoNotificacionCliente.VAL_VALIDADA
-                boleta.motivo_rechazo = ""
-                boleta.validado_por = request.user
-                boleta.validado_at = ahora
-
-                if crear_pago and boleta.pago_vinculado_id is None and cobro.credito_id:
-                    if not Payment.objects.filter(numero_referencia=boleta.numero_referencia).exists():
-                        pago = Payment.objects.create(
-                            credit=cobro.credito,
-                            cliente=cobro.cliente,
-                            monto=cobro.monto_quetzales,
-                            numero_referencia=boleta.numero_referencia,
-                            fecha_emision=cobro.creado_local_at,
-                            estado_transaccion="PENDIENTE",
-                            descripcion=f"Pago móvil convertido desde cobro #{cobro.id} ({cobro.cobrador.get_full_name()})",
-                            tipo_pago="CREDITO",
-                            sucursal=cobro.sucursal,
-                        )
-                        boleta.pago_vinculado = pago
-
-                boleta.save()
-                cobro.estado_conversion = GestionCobro.CONV_CONVERTIDO
-                cobro.save(update_fields=["estado_conversion", "actualizado_en"])
-            else:
-                boleta.estado_validacion = DocumentoNotificacionCliente.VAL_RECHAZADA
-                boleta.motivo_rechazo = motivo
-                boleta.validado_por = request.user
-                boleta.validado_at = ahora
-                boleta.save()
-
-                cobro.estado_conversion = GestionCobro.CONV_SIN_CONVERTIR
-                cobro.save(update_fields=["estado_conversion", "actualizado_en"])
-
-            recalcular_cierre_caja(cobro.cobrador, fecha=timezone.localtime(cobro.creado_local_at).date())
-
-        try:
-            log_user_action(
-                user=request.user,
-                action=f"BOLETA_MOVIL_{accion}",
-                details=f"Boleta #{boleta.id} (Ref {boleta.numero_referencia}) marcada como {boleta.estado_validacion}.",
-                request=request,
-                category_name="Pagos",
-                metadata={"boleta_id": boleta.id, "cobro_id": cobro.id, "motivo": motivo},
-            )
-        except Exception:
-            pass
+        boleta, cobro, pago_creado = procesar_validacion_boleta(
+            boleta=boleta,
+            usuario_validador=request.user,
+            accion=serializer.validated_data["accion"],
+            motivo_rechazo=serializer.validated_data.get("motivo_rechazo", ""),
+            crear_pago=serializer.validated_data.get("crear_pago", True),
+            request=request,
+        )
 
         return Response(
             {
+                "pago_creado": pago_creado,
                 "boleta": DocumentoNotificacionSerializer(boleta).data,
                 "cobro": GestionCobroSerializer(cobro).data,
             },

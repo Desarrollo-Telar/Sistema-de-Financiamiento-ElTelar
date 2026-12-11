@@ -1,12 +1,21 @@
 import uuid
 from datetime import date, datetime, time
 
+from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 from rest_framework.response import Response
 
+from apps.actividades.utils import log_user_action
+from apps.financings.models import Payment
 from apps.users.models import PermisoUsuario
-from .models import CierreCajaCobrador, GestionCobro, OperacionIdempotente
+from project.telegram_bot import send_telegram_boleta_movil
+from .models import (
+    CierreCajaCobrador,
+    DocumentoNotificacionCliente,
+    GestionCobro,
+    OperacionIdempotente,
+)
 
 ROLES_SUPERVISOR = {"Administrador", "Programador", "Secretari@"}
 
@@ -142,3 +151,106 @@ def recalcular_cierre_caja(cobrador, fecha: date | None = None) -> CierreCajaCob
         },
     )
     return cierre
+
+
+def procesar_validacion_boleta(
+    boleta: DocumentoNotificacionCliente,
+    usuario_validador,
+    accion: str,
+    motivo_rechazo: str = "",
+    crear_pago: bool = True,
+    request=None,
+) -> tuple[DocumentoNotificacionCliente, GestionCobro, bool]:
+    """
+    Servicio central para validar o rechazar una boleta móvil (usado por API y Panel Web).
+    - VALIDAR: marca boleta VALIDADA, convierte el cobro a CONVERTIDO, crea/vincula `Payment`
+      con la imagen de la boleta y notifica a Telegram (TELAR - RECIBOS Y/O PAGOS).
+    - RECHAZAR: marca boleta RECHAZADA con motivo, devuelve el cobro a SIN_CONVERTIR y
+      notifica a Telegram (TELAR - COBRANZA).
+
+    Retorna `(boleta, cobro, pago_creado)`.
+    """
+    accion_up = str(accion or "").upper()
+    cobro = boleta.cobro
+    ahora = timezone.now()
+    pago_creado = False
+
+    with transaction.atomic():
+        if accion_up == "VALIDAR":
+            boleta.estado_validacion = DocumentoNotificacionCliente.VAL_VALIDADA
+            boleta.motivo_rechazo = ""
+            boleta.validado_por = usuario_validador
+            boleta.validado_at = ahora
+
+            if crear_pago and boleta.pago_vinculado_id is None and cobro.credito_id:
+                pago_existente = Payment.objects.filter(
+                    numero_referencia=boleta.numero_referencia
+                ).first()
+                if pago_existente is not None:
+                    boleta.pago_vinculado = pago_existente
+                else:
+                    pago = Payment(
+                        credit=cobro.credito,
+                        cliente=cobro.cliente,
+                        monto=cobro.monto_quetzales,
+                        numero_referencia=boleta.numero_referencia,
+                        fecha_emision=cobro.creado_local_at,
+                        estado_transaccion="PENDIENTE",
+                        descripcion=(
+                            f"Boleta móvil validada · Cobro #{cobro.id} · "
+                            f"Cobrador: {cobro.cobrador.get_full_name()}"
+                        ),
+                        tipo_pago="CREDITO",
+                        sucursal=cobro.sucursal,
+                    )
+                    if boleta.imagen:
+                        pago.boleta = boleta.imagen.name
+                    pago.save()
+                    boleta.pago_vinculado = pago
+                    pago_creado = True
+
+            boleta.save()
+            cobro.estado_conversion = GestionCobro.CONV_CONVERTIDO
+            cobro.save(update_fields=["estado_conversion", "actualizado_en"])
+        else:
+            boleta.estado_validacion = DocumentoNotificacionCliente.VAL_RECHAZADA
+            boleta.motivo_rechazo = (motivo_rechazo or "").strip()
+            boleta.validado_por = usuario_validador
+            boleta.validado_at = ahora
+            boleta.save()
+
+            cobro.estado_conversion = GestionCobro.CONV_SIN_CONVERTIR
+            cobro.save(update_fields=["estado_conversion", "actualizado_en"])
+
+        recalcular_cierre_caja(
+            cobro.cobrador,
+            fecha=timezone.localtime(cobro.creado_local_at).date(),
+        )
+
+    try:
+        log_user_action(
+            user=usuario_validador,
+            action=f"BOLETA_MOVIL_{accion_up}",
+            details=(
+                f"Boleta #{boleta.id} (Ref {boleta.numero_referencia}) marcada como "
+                f"{boleta.estado_validacion}."
+            ),
+            request=request,
+            category_name="Pagos",
+            metadata={
+                "boleta_id": boleta.id,
+                "cobro_id": cobro.id,
+                "pago_vinculado_id": boleta.pago_vinculado_id,
+                "pago_creado": pago_creado,
+                "motivo": boleta.motivo_rechazo,
+            },
+        )
+    except Exception:
+        pass
+
+    try:
+        send_telegram_boleta_movil(boleta, evento=boleta.estado_validacion)
+    except Exception:
+        pass
+
+    return boleta, cobro, pago_creado

@@ -1,0 +1,287 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block css %}
+<style>
+    :root {
+        --mv-red: #A4161A;
+        --mv-red-hover: #BA181B;
+        --mv-red-soft: #FEF2F2;
+        --mv-ink: #0B090A;
+        --mv-text: #1E293B;
+        --mv-muted: #64748B;
+        --mv-border: #E2E8F0;
+        --mv-border-strong: #CBD5E1;
+        --mv-surface: #FFFFFF;
+        --mv-subtle: #F8FAFC;
+        --mv-emerald: #047857;
+        --mv-emerald-soft: #ECFDF5;
+        --mv-amber: #B45309;
+        --mv-amber-soft: #FFFBEB;
+    }
+
+    .mv-wrap {
+        max-width: 1240px;
+        margin: 0 auto;
+        padding: 0.75rem 0 3.5rem;
+        font-family: 'Quicksand', 'Segoe UI', system-ui, -apple-system, sans-serif;
+        color: var(--mv-text);
+    }
+
+    .mv-header {
+        background: var(--mv-surface);
+        border: 1px solid var(--mv-border);
+        border-left: 4px solid var(--mv-red);
+        border-radius: 14px;
+        padding: 1.35rem 1.75rem;
+        margin-bottom: 1.25rem;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 1rem;
+    }
+
+    .mv-title {
+        font-size: 1.35rem;
+        font-weight: 700;
+        color: var(--mv-ink);
+        margin: 0 0 0.2rem;
+        letter-spacing: -0.02em;
+    }
+
+    .mv-subtitle {
+        font-size: 0.85rem;
+        color: var(--mv-muted);
+        margin: 0;
+    }
+
+    .mv-tabs {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 0.45rem;
+        background: var(--mv-subtle);
+        padding: 0.35rem;
+        border-radius: 10px;
+        border: 1px solid var(--mv-border);
+    }
+
+    .mv-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.48rem 0.95rem;
+        border-radius: 7px;
+        font-size: 0.84rem;
+        font-weight: 700;
+        color: var(--mv-muted);
+        text-decoration: none;
+        transition: all 0.15s ease;
+    }
+
+    .mv-tab:hover {
+        color: var(--mv-ink);
+        background: #FFFFFF;
+    }
+
+    .mv-tab.active {
+        background: var(--mv-red);
+        color: #FFFFFF;
+    }
+
+    .mv-tab-badge {
+        font-size: 0.72rem;
+        padding: 0.1rem 0.45rem;
+        border-radius: 999px;
+        background: rgba(164, 22, 26, 0.12);
+        color: var(--mv-red);
+    }
+
+    .mv-tab.active .mv-tab-badge {
+        background: rgba(255, 255, 255, 0.22);
+        color: #FFFFFF;
+    }
+
+    .mv-kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+        gap: 0.9rem;
+        margin-bottom: 1.25rem;
+    }
+
+    .mv-kpi {
+        background: var(--mv-surface);
+        border: 1px solid var(--mv-border);
+        border-radius: 12px;
+        padding: 1rem 1.2rem;
+    }
+
+    .mv-kpi-label {
+        display: block;
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--mv-muted);
+    }
+
+    .mv-kpi-value {
+        display: block;
+        font-size: 1.32rem;
+        font-weight: 700;
+        color: var(--mv-ink);
+        margin-top: 0.2rem;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .mv-kpi-value.text-red { color: var(--mv-red); }
+    .mv-kpi-value.text-emerald { color: var(--mv-emerald); }
+    .mv-kpi-value.text-amber { color: var(--mv-amber); }
+
+    .mv-card {
+        background: var(--mv-surface);
+        border: 1px solid var(--mv-border);
+        border-radius: 14px;
+        overflow: hidden;
+    }
+
+    .mv-filter-bar {
+        padding: 1rem 1.35rem;
+        border-bottom: 1px solid var(--mv-border);
+        background: var(--mv-subtle);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.65rem;
+        align-items: center;
+        justify-content: space-between;
+    }
+
+    .mv-input {
+        background: #FFFFFF;
+        border: 1px solid var(--mv-border-strong);
+        border-radius: 8px;
+        padding: 0.45rem 0.75rem;
+        font-size: 0.86rem;
+        color: var(--mv-ink);
+    }
+
+    .mv-input:focus {
+        border-color: var(--mv-red);
+        outline: none;
+        box-shadow: 0 0 0 3px rgba(164, 22, 26, 0.1);
+    }
+
+    .mv-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.86rem;
+    }
+
+    .mv-table thead th {
+        background: var(--mv-surface);
+        color: var(--mv-muted);
+        font-size: 0.72rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        font-weight: 700;
+        padding: 0.8rem 1rem;
+        border-bottom: 1px solid var(--mv-border);
+        white-space: nowrap;
+    }
+
+    .mv-table tbody td {
+        padding: 0.85rem 1rem;
+        border-bottom: 1px solid var(--mv-border);
+        vertical-align: middle;
+    }
+
+    .mv-table tbody tr:last-child td {
+        border-bottom: none;
+    }
+
+    .mv-table tbody tr:hover {
+        background: var(--mv-subtle);
+    }
+
+    .mv-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        padding: 0.22rem 0.65rem;
+        border-radius: 999px;
+        font-size: 0.74rem;
+        font-weight: 700;
+        white-space: nowrap;
+    }
+
+    .mv-pill-pending { background: var(--mv-amber-soft); color: var(--mv-amber); border: 1px solid #FDE68A; }
+    .mv-pill-ok { background: var(--mv-emerald-soft); color: var(--mv-emerald); border: 1px solid #A7F3D0; }
+    .mv-pill-danger { background: var(--mv-red-soft); color: var(--mv-red); border: 1px solid #FECACA; }
+    .mv-pill-neutral { background: #F1F5F9; color: #475569; border: 1px solid #E2E8F0; }
+
+    .mv-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.4rem 0.78rem;
+        border-radius: 7px;
+        font-size: 0.8rem;
+        font-weight: 700;
+        border: 1px solid var(--mv-border-strong);
+        background: #FFFFFF;
+        color: var(--mv-text);
+        cursor: pointer;
+        text-decoration: none;
+        transition: all 0.15s ease;
+    }
+
+    .mv-btn:hover { border-color: var(--mv-ink); color: var(--mv-ink); }
+    .mv-btn-primary { background: var(--mv-red); border-color: var(--mv-red); color: #FFFFFF; }
+    .mv-btn-primary:hover { background: var(--mv-red-hover); border-color: var(--mv-red-hover); color: #FFFFFF; }
+    .mv-btn-ok { background: var(--mv-emerald); border-color: var(--mv-emerald); color: #FFFFFF; }
+    .mv-btn-ok:hover { background: #065F46; border-color: #065F46; color: #FFFFFF; }
+    .mv-btn-danger-outline { color: var(--mv-red); border-color: #FECACA; background: var(--mv-red-soft); }
+    .mv-btn-danger-outline:hover { background: var(--mv-red); border-color: var(--mv-red); color: #FFFFFF; }
+
+    .mv-empty {
+        text-align: center;
+        padding: 3rem 1.5rem;
+        color: var(--mv-muted);
+    }
+</style>
+{% block movil_extra_css %}{% endblock %}
+{% endblock %}
+
+{% block content %}
+<div class="mv-wrap">
+    <div class="mv-header">
+        <div>
+            <h1 class="mv-title">{% block movil_heading %}Administración App Móvil{% endblock %}</h1>
+            <p class="mv-subtitle">{% block movil_subheading %}Módulo Efectivo a Boleta · Cobranza en Campo{% endblock %}</p>
+        </div>
+
+        <nav class="mv-tabs">
+            <a href="{% url 'movil_web:boletas_list' %}" class="mv-tab {% if tab_activo == 'boletas' %}active{% endif %}">
+                <i class="bi bi-receipt"></i>
+                <span>Boletas</span>
+                <span class="mv-tab-badge">{{ nav_boletas_pendientes }}</span>
+            </a>
+            <a href="{% url 'movil_web:cierres_list' %}" class="mv-tab {% if tab_activo == 'cierres' %}active{% endif %}">
+                <i class="bi bi-cash-stack"></i>
+                <span>Cierres de Caja</span>
+            </a>
+            <a href="{% url 'movil_web:dispositivos_list' %}" class="mv-tab {% if tab_activo == 'dispositivos' %}active{% endif %}">
+                <i class="bi bi-phone"></i>
+                <span>Dispositivos y PIN</span>
+                <span class="mv-tab-badge">{{ nav_dispositivos_activos }}</span>
+            </a>
+            <a href="{% url 'movil_web:mapa_activos' %}" class="mv-tab {% if tab_activo == 'mapa' %}active{% endif %}">
+                <i class="bi bi-geo-alt-fill"></i>
+                <span>Mapa en Vivo</span>
+            </a>
+        </nav>
+    </div>
+
+    {% block movil_body %}{% endblock %}
+</div>
+{% endblock %}

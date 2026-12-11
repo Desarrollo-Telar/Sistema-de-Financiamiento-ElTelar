@@ -11,9 +11,14 @@ from .views import (
     MarcarDepositoAPIView,
     MeMovilAPIView,
     RefreshMovilAPIView,
+    RegistrarPinMovilAPIView,
+    RegistrarUbicacionMovilAPIView,
+    RestablecerPinDispositivoAPIView,
     RevocarDispositivoAPIView,
+    RutaCobradorAPIView,
     SubirImagenBoletaAPIView,
     SyncPullMovilAPIView,
+    UbicacionesActivasAPIView,
     ValidarBoletaAPIView,
 )
 
@@ -22,6 +27,7 @@ app_name = "movil"
 urlpatterns = [
     # Capítulo 1: Autenticación con y sin conexión
     path("auth/login/", LoginMovilAPIView.as_view(), name="auth_login"),
+    path("auth/pin/", RegistrarPinMovilAPIView.as_view(), name="auth_pin"),
     path("auth/refresh/", RefreshMovilAPIView.as_view(), name="auth_refresh"),
     path("auth/me/", MeMovilAPIView.as_view(), name="auth_me"),
     path("auth/logout/", LogoutMovilAPIView.as_view(), name="auth_logout"),
@@ -33,6 +39,7 @@ urlpatterns = [
     # Gestión de dispositivos (backoffice)
     path("movil/dispositivos/", DispositivosListAPIView.as_view(), name="dispositivos_list"),
     path("movil/dispositivos/<int:pk>/revocar/", RevocarDispositivoAPIView.as_view(), name="dispositivo_revocar"),
+    path("movil/dispositivos/<int:pk>/restablecer-pin/", RestablecerPinDispositivoAPIView.as_view(), name="dispositivo_restablecer_pin"),
 
     # Cobros idempotentes y acción "Voy a depositar"
     path("cobros/", GestionCobroListCreateAPIView.as_view(), name="cobros_list_create"),
@@ -45,4 +52,9 @@ urlpatterns = [
 
     # Cierre de caja oficial
     path("cierre-caja/hoy/", CierreCajaHoyAPIView.as_view(), name="cierre_caja_hoy"),
+
+    # Localización GPS en vivo y ruta del cobrador
+    path("movil/ubicacion/", RegistrarUbicacionMovilAPIView.as_view(), name="ubicacion_registrar"),
+    path("movil/ubicaciones/activas/", UbicacionesActivasAPIView.as_view(), name="ubicaciones_activas"),
+    path("movil/ubicaciones/ruta/<int:cobrador_id>/", RutaCobradorAPIView.as_view(), name="ubicacion_ruta"),
 ]

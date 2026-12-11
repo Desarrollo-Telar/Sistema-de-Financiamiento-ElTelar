@@ -93,6 +93,21 @@
         </ul>
       </li>
       {% endif %}
+      {% if request.user.is_superuser or request.user.rol.role_name == 'Administrador' or request.user.rol.role_name == 'Programador' or request.user.rol.role_name == 'Secretari@' %}
+      <li class="nav-item dropdown">
+        <a class="nav-link dropdown-toggle d-block py-2 px-3 text-decoration-none" href="#" role="button"
+          data-bs-toggle="dropdown" aria-expanded="false">
+          <i class="bi bi-phone me-1"></i> App Móvil
+        </a>
+        <ul class="dropdown-menu">
+          <li><a class="dropdown-item" href="{% url 'movil_web:boletas_list' %}">Validación de Boletas</a></li>
+          <li><a class="dropdown-item" href="{% url 'movil_web:cierres_list' %}">Cierres de Caja</a></li>
+          <li><hr class="dropdown-divider"></li>
+          <li><a class="dropdown-item" href="{% url 'movil_web:dispositivos_list' %}">Dispositivos y PIN</a></li>
+          <li><a class="dropdown-item" href="{% url 'movil_web:mapa_activos' %}">Mapa en Vivo</a></li>
+        </ul>
+      </li>
+      {% endif %}
     </ul>
   </div>
 
@@ -222,6 +237,21 @@
           <li><a class="dropdown-item" href="{% url 'contable:reportes_seguros' %}">Pagos de Seguros</a></li>
           {% endif %}
 
+        </ul>
+      </li>
+      {% endif %}
+      {% if request.user.is_superuser or request.user.rol.role_name == 'Administrador' or request.user.rol.role_name == 'Programador' or request.user.rol.role_name == 'Secretari@' %}
+      <li class="nav-item dropdown">
+        <a class="nav-link dropdown-toggle d-block py-2 px-3 text-decoration-none" href="#" role="button"
+          data-bs-toggle="dropdown" aria-expanded="false">
+          <i class="bi bi-phone me-1"></i> App Móvil
+        </a>
+        <ul class="dropdown-menu">
+          <li><a class="dropdown-item" href="{% url 'movil_web:boletas_list' %}">Validación de Boletas</a></li>
+          <li><a class="dropdown-item" href="{% url 'movil_web:cierres_list' %}">Cierres de Caja</a></li>
+          <li><hr class="dropdown-divider"></li>
+          <li><a class="dropdown-item" href="{% url 'movil_web:dispositivos_list' %}">Dispositivos y PIN</a></li>
+          <li><a class="dropdown-item" href="{% url 'movil_web:mapa_activos' %}">Mapa en Vivo</a></li>
         </ul>
       </li>
       {% endif %}

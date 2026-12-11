@@ -18,4 +18,5 @@ urlpatterns_apps = [
     path('actividades/',include('apps.actividades.urls')),
     path('sucursal/',include('apps.subsidiaries.urls')),
     path('kpi/',include('dashboard.urls')),
+    path('movil/', include('apps.movil.urls_web')),
 ]
