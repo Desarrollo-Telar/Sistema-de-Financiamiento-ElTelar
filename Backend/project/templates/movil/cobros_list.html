@@ -1,0 +1,290 @@
+{% extends 'movil/base_movil.html' %}
+
+{% block movil_heading %}Cobros en Campo · Reclasificación y Validación Manual{% endblock %}
+{% block movil_subheading %}Reclasifique cobros en efectivo hacia comprobante bancario/caja rural, vincule notificaciones al cliente o valide manualmente cuando no se reportó el comprobante{% endblock %}
+
+{% block movil_body %}
+<div class="mv-kpi-grid">
+    <div class="mv-kpi">
+        <span class="mv-kpi-label">Total recibido</span>
+        <span class="mv-kpi-value">Q {{ kpi_recibido_fmt }}</span>
+    </div>
+    <div class="mv-kpi">
+        <span class="mv-kpi-label">Efectivo en poder del cobrador</span>
+        <span class="mv-kpi-value text-red">Q {{ kpi_efectivo_mano_fmt }}</span>
+    </div>
+    <div class="mv-kpi">
+        <span class="mv-kpi-label">Pendiente de validación</span>
+        <span class="mv-kpi-value text-amber">Q {{ kpi_pendiente_val_fmt }}</span>
+    </div>
+    <div class="mv-kpi">
+        <span class="mv-kpi-label">Depositado / Validado</span>
+        <span class="mv-kpi-value text-emerald">Q {{ kpi_convertido_fmt }}</span>
+    </div>
+</div>
+
+<div class="mv-card">
+    <form method="get" class="mv-filter-bar">
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <input type="date" name="fecha" value="{{ fecha_filtro }}" class="mv-input" title="Filtrar por fecha" onchange="this.form.submit()">
+            <select name="estado" class="mv-input" onchange="this.form.submit()">
+                <option value="TODOS" {% if estado_filtro == 'TODOS' %}selected{% endif %}>Todos los estados</option>
+                <option value="SIN_CONVERTIR" {% if estado_filtro == 'SIN_CONVERTIR' %}selected{% endif %}>Sin convertir (Efectivo)</option>
+                <option value="EN_TRAMITE_DEPOSITO" {% if estado_filtro == 'EN_TRAMITE_DEPOSITO' %}selected{% endif %}>Pendiente de validación</option>
+                <option value="CONVERTIDO" {% if estado_filtro == 'CONVERTIDO' %}selected{% endif %}>Convertido / Validado</option>
+            </select>
+            <select name="metodo" class="mv-input" onchange="this.form.submit()">
+                <option value="TODOS" {% if metodo_filtro == 'TODOS' %}selected{% endif %}>Todos los métodos</option>
+                <option value="EFECTIVO" {% if metodo_filtro == 'EFECTIVO' %}selected{% endif %}>Efectivo</option>
+                <option value="BOLETA" {% if metodo_filtro == 'BOLETA' %}selected{% endif %}>Boleta</option>
+                <option value="TRANSFERENCIA" {% if metodo_filtro == 'TRANSFERENCIA' %}selected{% endif %}>Transferencia</option>
+            </select>
+            <input
+                type="text"
+                name="q"
+                value="{{ q }}"
+                class="mv-input"
+                placeholder="Buscar cliente, crédito, cobrador o referencia..."
+                style="min-width: 260px;"
+            >
+            <button type="submit" class="mv-btn mv-btn-primary">
+                <i class="bi bi-search"></i> Filtrar
+            </button>
+            {% if q or fecha_filtro or estado_filtro != 'TODOS' or metodo_filtro != 'TODOS' %}
+            <a href="{% url 'movil_web:cobros_list' %}" class="mv-btn">Limpiar</a>
+            {% endif %}
+        </div>
+        <span class="small text-muted">Mostrando {{ cobros|length }} cobro(s)</span>
+    </form>
+
+    {% if cobros %}
+    <div class="table-responsive">
+        <table class="mv-table">
+            <thead>
+                <tr>
+                    <th>Cobro / Fecha</th>
+                    <th>Cliente / Crédito</th>
+                    <th>Cobrador</th>
+                    <th>Monto / Método</th>
+                    <th>Comprobante / Notificación</th>
+                    <th>Estado</th>
+                    <th class="text-end">Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for c in cobros %}
+                <tr>
+                    <td>
+                        <div class="fw-bold">#{{ c.id }}</div>
+                        <div class="small text-muted">{{ c.creado_local_at|date:"d/m/Y H:i" }}</div>
+                    </td>
+                    <td>
+                        <div class="fw-semibold">{{ c.cliente.get_full_name }}</div>
+                        <div class="small text-muted">
+                            {% if c.credito %}
+                                Crédito {{ c.credito.codigo_credito|default:c.credito.id }}
+                            {% else %}
+                                Sin crédito
+                            {% endif %}
+                            {% if c.cuota %} · Cuota #{{ c.cuota.mes }}{% endif %}
+                        </div>
+                    </td>
+                    <td>
+                        <div>{{ c.cobrador.get_full_name }}</div>
+                        {% if c.sucursal %}
+                        <div class="small text-muted">{{ c.sucursal.nombre }}</div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div class="fw-bold">Q {{ c.monto_fmt }}</div>
+                        <div class="small text-muted">
+                            {{ c.metodo_pago }}
+                            {% if c.metodo_pago_original != c.metodo_pago %}
+                            <span class="mv-pill mv-pill-neutral ms-1">← {{ c.metodo_pago_original }}</span>
+                            {% endif %}
+                        </div>
+                    </td>
+                    <td>
+                        {% if c.ultima_boleta %}
+                            <div class="fw-semibold font-monospace">{{ c.ultima_boleta.numero_referencia }}</div>
+                            <div class="small text-muted">
+                                {{ c.ultima_boleta.get_canal_deposito_display }} · {{ c.ultima_boleta.get_depositado_por_display }}
+                                {% if c.ultima_boleta.es_validacion_manual %}
+                                <span class="mv-pill mv-pill-neutral ms-1">Manual</span>
+                                {% endif %}
+                            </div>
+                            {% if c.ultima_boleta.documento_actividad_id %}
+                            <a href="{% url 'actividades:detalle_boleta_cliente' c.ultima_boleta.documento_actividad_id %}" class="small text-decoration-none" style="color: var(--mv-red);">
+                                <i class="bi bi-bell"></i> Notificación #{{ c.ultima_boleta.documento_actividad_id }}
+                            </a>
+                            {% endif %}
+                        {% else %}
+                            <span class="small text-muted">Sin comprobante reportado</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if c.estado_conversion == 'CONVERTIDO' %}
+                            <span class="mv-pill mv-pill-ok"><i class="bi bi-check-circle-fill"></i> Convertido</span>
+                        {% elif c.estado_conversion == 'EN_TRAMITE_DEPOSITO' %}
+                            <span class="mv-pill mv-pill-pending"><i class="bi bi-clock-fill"></i> Pendiente validación</span>
+                        {% else %}
+                            <span class="mv-pill mv-pill-danger"><i class="bi bi-cash"></i> Efectivo sin convertir</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end">
+                        {% if c.estado_conversion != 'CONVERTIDO' %}
+                        <button
+                            type="button"
+                            class="mv-btn mv-btn-primary"
+                            onclick="abrirModalReclasificar(
+                                '{% url 'movil_web:cobro_reclasificar' c.id %}',
+                                '{{ c.id }}',
+                                '{{ c.cliente.get_full_name|escapejs }}',
+                                'Q {{ c.monto_fmt|escapejs }}',
+                                '{{ c.ultima_boleta.numero_referencia|default:''|escapejs }}'
+                            )"
+                        >
+                            <i class="bi bi-file-earmark-check"></i> Comprobante / Validar
+                        </button>
+                        {% else %}
+                        <span class="small text-muted">Conciliado</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="mv-empty">
+        <i class="bi bi-wallet2 fs-2 d-block mb-2"></i>
+        No se encontraron cobros en campo con los filtros seleccionados.
+    </div>
+    {% endif %}
+</div>
+
+<!-- Modal: Reclasificar / Validación Manual de Comprobante -->
+<div class="modal fade" id="modalReclasificarCobro" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content" style="border-radius: 14px; border: 1px solid var(--mv-border);">
+            <div class="modal-header" style="background: #FFFFFF; border-bottom: 1px solid var(--mv-border);">
+                <div>
+                    <h5 class="modal-title fw-bold mb-0" style="color: var(--mv-ink);">Reclasificar / Validación Manual</h5>
+                    <small class="text-muted" id="mvModalResumen"></small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <form id="formReclasificarCobro" method="post" enctype="multipart/form-data">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Número de Referencia de Boleta / Depósito *</label>
+                        <input type="text" name="numero_referencia" id="mvRefInput" class="form-control" required placeholder="Ej. 849201345">
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">Método reclasificado</label>
+                            <select name="metodo_pago" class="form-select">
+                                <option value="BOLETA">Boleta de Depósito</option>
+                                <option value="TRANSFERENCIA">Transferencia</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">Canal de depósito</label>
+                            <select name="canal_deposito" class="form-select">
+                                <option value="BANCO">Cuenta Bancaria</option>
+                                <option value="CAJA_RURAL">Caja Rural</option>
+                                <option value="TRANSFERENCIA">Transferencia Bancaria</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Depositado por</label>
+                        <select name="depositado_por" class="form-select">
+                            <option value="CLIENTE">Cliente</option>
+                            <option value="COBRADOR">Cobrador</option>
+                            <option value="OFICINA">Personal de Oficina</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Imagen del Comprobante (opcional)</label>
+                        <input type="file" name="imagen" class="form-control" accept="image/*">
+                        <div class="form-text">Si el cliente no reportó foto, puede dejar este campo vacío tras verificar en el estado de cuenta bancario.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Observaciones</label>
+                        <textarea name="observaciones" class="form-control" rows="2" placeholder="Ej. Validado manualmente contra estado de cuenta Banrural..."></textarea>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="validar_inmediatamente" value="1" id="mvCheckValidarYa" checked>
+                        <label class="form-check-label small fw-semibold" for="mvCheckValidarYa">
+                            Validar y convertir inmediatamente (registra pago en financings, vincula notificación al cliente y actualiza cierre de caja)
+                        </label>
+                    </div>
+                </div>
+                <div class="modal-footer" style="border-top: 1px solid var(--mv-border);">
+                    <button type="button" class="mv-btn" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="mv-btn mv-btn-ok" id="mvBtnGuardarReclasif">
+                        <i class="bi bi-check2-circle"></i> Guardar y Aplicar
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block js %}
+<script>
+let modalReclasifInstance = null;
+let urlAccionActual = "";
+
+function abrirModalReclasificar(url, cobroId, cliente, monto, refActual) {
+    urlAccionActual = url;
+    const form = document.getElementById("formReclasificarCobro");
+    form.action = url;
+    document.getElementById("mvModalResumen").textContent = "Cobro #" + cobroId + " · " + cliente + " · " + monto;
+    document.getElementById("mvRefInput").value = refActual || "";
+
+    const modalEl = document.getElementById("modalReclasificarCobro");
+    if (typeof bootstrap !== "undefined" && bootstrap.Modal) {
+        modalReclasifInstance = bootstrap.Modal.getOrCreateInstance(modalEl);
+        modalReclasifInstance.show();
+    }
+}
+
+document.getElementById("formReclasificarCobro").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    const btn = document.getElementById("mvBtnGuardarReclasif");
+    btn.disabled = true;
+
+    try {
+        const fd = new FormData(this);
+        if (!document.getElementById("mvCheckValidarYa").checked) {
+            fd.set("validar_inmediatamente", "0");
+        }
+        const resp = await fetch(urlAccionActual, {
+            method: "POST",
+            headers: { "X-Requested-With": "XMLHttpRequest" },
+            body: fd
+        });
+        const data = await resp.json().catch(() => ({ ok: false, error: "Error inesperado." }));
+        if (!resp.ok || !data.ok) {
+            if (typeof Swal !== "undefined") {
+                Swal.fire({ icon: "error", title: "Error", text: data.error || "No se pudo procesar.", confirmButtonColor: "#A4161A" });
+            } else {
+                alert(data.error || "No se pudo procesar.");
+            }
+            return;
+        }
+        if (modalReclasifInstance) modalReclasifInstance.hide();
+        if (typeof Swal !== "undefined") {
+            await Swal.fire({ icon: "success", title: "Listo", text: data.message, confirmButtonColor: "#047857" });
+        }
+        window.location.reload();
+    } finally {
+        btn.disabled = false;
+    }
+});
+</script>
+{% endblock %}

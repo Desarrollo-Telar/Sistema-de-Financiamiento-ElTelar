@@ -14,10 +14,13 @@ from .cobros import (
     DocumentoBoletaListCreateAPIView,
     GestionCobroListCreateAPIView,
     MarcarDepositoAPIView,
+    ReclasificarCobroAPIView,
     SubirImagenBoletaAPIView,
     SyncPullMovilAPIView,
+    ValidacionManualCobroAPIView,
     ValidarBoletaAPIView,
 )
+from .logs import RegistrarLogMovilAPIView
 from .ubicacion import (
     RegistrarUbicacionMovilAPIView,
     RutaCobradorAPIView,
@@ -36,11 +39,14 @@ __all__ = [
     "CarteraMovilAPIView",
     "GestionCobroListCreateAPIView",
     "MarcarDepositoAPIView",
+    "ReclasificarCobroAPIView",
+    "ValidacionManualCobroAPIView",
     "DocumentoBoletaListCreateAPIView",
     "SubirImagenBoletaAPIView",
     "ValidarBoletaAPIView",
     "SyncPullMovilAPIView",
     "CierreCajaHoyAPIView",
+    "RegistrarLogMovilAPIView",
     "RegistrarUbicacionMovilAPIView",
     "UbicacionesActivasAPIView",
     "RutaCobradorAPIView",

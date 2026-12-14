@@ -6,10 +6,17 @@ from django.db.models import Sum
 from django.utils import timezone
 from rest_framework.response import Response
 
-from apps.actividades.utils import log_user_action
+from apps.actividades.models import (
+    DocumentoNotificacionCliente as ActividadDocumentoBoleta,
+    NotificationCustomer,
+)
+from apps.actividades.utils import build_notificacion_especificaciones, log_user_action
 from apps.financings.models import Payment
 from apps.users.models import PermisoUsuario
 from project.telegram_bot import send_telegram_boleta_movil
+from scripts.notificaciones.creacion_notificacion import (
+    creacion_notificacion_administrador_secretaria,
+)
 from .models import (
     CierreCajaCobrador,
     DocumentoNotificacionCliente,
@@ -106,37 +113,54 @@ def recalcular_cierre_caja(cobrador, fecha: date | None = None) -> CierreCajaCob
 
     efectivo_sin_convertir = (
         qs.filter(
-            metodo_pago=GestionCobro.METODO_EFECTIVO,
+            metodo_pago_original=GestionCobro.METODO_EFECTIVO,
             estado_conversion=GestionCobro.CONV_SIN_CONVERTIR,
         ).aggregate(total=Sum("monto_centavos"))["total"]
         or 0
     )
 
-    en_tramite = (
+    en_tramite_efectivo = (
         qs.filter(
-            metodo_pago=GestionCobro.METODO_EFECTIVO,
+            metodo_pago_original=GestionCobro.METODO_EFECTIVO,
             estado_conversion=GestionCobro.CONV_EN_TRAMITE,
         ).aggregate(total=Sum("monto_centavos"))["total"]
         or 0
     )
 
+    # Todos los cobros depositados/con comprobante pendientes de validación
+    en_tramite = (
+        qs.filter(
+            estado_conversion=GestionCobro.CONV_EN_TRAMITE,
+        ).aggregate(total=Sum("monto_centavos"))["total"]
+        or 0
+    )
+
+    # Efectivo recibido originalmente en campo que ya fue reclasificado y validado
     convertido = (
         qs.filter(
+            metodo_pago_original=GestionCobro.METODO_EFECTIVO,
             estado_conversion=GestionCobro.CONV_CONVERTIDO,
         ).aggregate(total=Sum("monto_centavos"))["total"]
         or 0
     )
 
-    # Depósitos directos (boleta/transferencia) + efectivo ya convertido o en trámite
-    depositos_directos = (
-        qs.exclude(metodo_pago=GestionCobro.METODO_EFECTIVO)
+    # Total respaldado por comprobantes validados (efectivo convertido + depósitos directos)
+    validados_totales = (
+        qs.filter(
+            estado_conversion=GestionCobro.CONV_CONVERTIDO,
+        ).aggregate(total=Sum("monto_centavos"))["total"]
+        or 0
+    )
+    depositos_directos_sin_tramite = (
+        qs.exclude(metodo_pago_original=GestionCobro.METODO_EFECTIVO)
+        .filter(estado_conversion=GestionCobro.CONV_SIN_CONVERTIR)
         .aggregate(total=Sum("monto_centavos"))["total"]
         or 0
     )
 
-    # En la app (Cap. 7): efectivoPendiente = cobros en efectivo con estadoConversion != CONVERTIDO
-    efectivo_pendiente_total = efectivo_sin_convertir + en_tramite
-    total_depositos = depositos_directos + convertido
+    # Efectivo bajo responsabilidad del cobrador hasta que la boleta sea validada
+    efectivo_pendiente_total = efectivo_sin_convertir + en_tramite_efectivo
+    total_depositos = validados_totales + depositos_directos_sin_tramite
 
     cierre, _ = CierreCajaCobrador.objects.update_or_create(
         cobrador=cobrador,
@@ -151,6 +175,254 @@ def recalcular_cierre_caja(cobrador, fecha: date | None = None) -> CierreCajaCob
         },
     )
     return cierre
+
+
+def sincronizar_con_notificaciones_cliente(
+    boleta: DocumentoNotificacionCliente,
+    usuario_actor=None,
+    crear_alerta_admin: bool = True,
+) -> tuple[ActividadDocumentoBoleta | None, NotificationCustomer | None]:
+    """
+    Vincula una boleta móvil (`apps.movil.DocumentoNotificacionCliente`) con el módulo
+    oficial de Notificaciones al Cliente (`apps.actividades.models.DocumentoNotificacionCliente`
+    y `NotificationCustomer`), y notifica a Administradores/Secretarias cuando está pendiente.
+    """
+    cobro = boleta.cobro
+    estado_actividad = {
+        DocumentoNotificacionCliente.VAL_PENDIENTE: None,
+        DocumentoNotificacionCliente.VAL_VALIDADA: True,
+        DocumentoNotificacionCliente.VAL_RECHAZADA: False,
+    }.get(boleta.estado_validacion, None)
+
+    etiqueta_origen = "Validación manual de oficina" if boleta.es_validacion_manual else "Cobranza móvil en campo"
+    canal_lbl = boleta.get_canal_deposito_display() if boleta.canal_deposito else "Cuenta Bancaria"
+    deposito_lbl = boleta.get_depositado_por_display() if boleta.depositado_por else "Cobrador"
+    desc_partes = [
+        f"{etiqueta_origen} · Cobro #{cobro.id} · Q {cobro.monto_quetzales}",
+        f"Canal: {canal_lbl} · Depositado por: {deposito_lbl}",
+    ]
+    if boleta.observaciones:
+        desc_partes.append(boleta.observaciones)
+    if boleta.motivo_rechazo:
+        desc_partes.append(f"Motivo rechazo: {boleta.motivo_rechazo}")
+    descripcion = " | ".join(desc_partes)
+
+    doc_act = boleta.documento_actividad
+    creado_doc_act = False
+    if doc_act is None:
+        doc_act = ActividadDocumentoBoleta(
+            cliente=cobro.cliente,
+            cuota=cobro.cuota,
+            numero_referencia=boleta.numero_referencia,
+            description=descripcion,
+            status=estado_actividad,
+            sucursal=cobro.sucursal,
+        )
+        if boleta.imagen:
+            doc_act.document = boleta.imagen.name
+        doc_act._skip_movil_sync = True
+        doc_act.save()
+        creado_doc_act = True
+    else:
+        doc_act.numero_referencia = boleta.numero_referencia
+        doc_act.description = descripcion
+        doc_act.status = estado_actividad
+        if boleta.imagen and (not doc_act.document or doc_act.document.name != boleta.imagen.name):
+            doc_act.document = boleta.imagen.name
+        doc_act._skip_movil_sync = True
+        doc_act.save()
+
+    notif_cli = boleta.notificacion_cliente
+    if notif_cli is None:
+        titulo_cli = (
+            f"Comprobante de depósito registrado (Ref. {boleta.numero_referencia})"
+            if not boleta.es_validacion_manual
+            else f"Validación manual de comprobante (Ref. {boleta.numero_referencia})"
+        )
+        credito_cod = getattr(cobro.credito, "codigo_credito", None) or getattr(cobro.credito, "id", "")
+        msg_cli = (
+            f"Se asoció el comprobante de depósito Ref. {boleta.numero_referencia} "
+            f"por Q {cobro.monto_quetzales} ({canal_lbl}) al crédito {credito_cod} "
+            f"(Cuota #{getattr(cobro.cuota, 'mes', '-')}). Estado: {boleta.get_estado_validacion_display()}."
+        )
+        notif_cli = NotificationCustomer.objects.create(
+            user=usuario_actor or cobro.cobrador,
+            cliente=cobro.cliente,
+            cuota=cobro.cuota,
+            title=titulo_cli[:255],
+            message=msg_cli,
+        )
+    else:
+        # Actualizar mensaje con el estado más reciente
+        notif_cli.message = (
+            f"Comprobante Ref. {boleta.numero_referencia} por Q {cobro.monto_quetzales} "
+            f"({canal_lbl}) · Estado actual: {boleta.get_estado_validacion_display()}."
+        )
+        notif_cli.save(update_fields=["message"])
+
+    update_fields = []
+    if boleta.documento_actividad_id != doc_act.id:
+        boleta.documento_actividad = doc_act
+        update_fields.append("documento_actividad")
+    if boleta.notificacion_cliente_id != notif_cli.id:
+        boleta.notificacion_cliente = notif_cli
+        update_fields.append("notificacion_cliente")
+    if update_fields:
+        boleta.save(update_fields=update_fields)
+
+    if crear_alerta_admin and creado_doc_act and boleta.estado_validacion == DocumentoNotificacionCliente.VAL_PENDIENTE:
+        try:
+            especificaciones = build_notificacion_especificaciones(
+                view_name="actividades:detalle_boleta_cliente",
+                kwargs={"id": doc_act.id},
+            )
+            credito_cod = getattr(cobro.credito, "codigo_credito", None) or getattr(cobro.credito, "id", "")
+            mensaje = {
+                "title": f"Boleta de campo registrada · {cobro.cliente.get_full_name()}",
+                "message": (
+                    f"{deposito_lbl} registró comprobante Ref. {boleta.numero_referencia} "
+                    f"({canal_lbl}) por Q {cobro.monto_quetzales} para el crédito {credito_cod} "
+                    f"(Cuota #{getattr(cobro.cuota, 'mes', '-')})."
+                ),
+                "especificaciones": especificaciones,
+            }
+            creacion_notificacion_administrador_secretaria(mensaje, cobro.sucursal)
+        except Exception:
+            pass
+
+    return doc_act, notif_cli
+
+
+def reclasificar_cobro_a_comprobante(
+    cobro: GestionCobro,
+    usuario_actor,
+    numero_referencia: str,
+    nuevo_metodo_pago: str = GestionCobro.METODO_BOLETA,
+    canal_deposito: str = GestionCobro.CANAL_BANCO,
+    depositado_por: str = GestionCobro.DEPOSITADO_COBRADOR,
+    imagen=None,
+    observaciones: str = "",
+    es_validacion_manual: bool = False,
+    validar_inmediatamente: bool = False,
+    boleta_uuid=None,
+    creado_local_at=None,
+    request=None,
+) -> tuple[GestionCobro, DocumentoNotificacionCliente, bool]:
+    """
+    Reclasifica un cobro (de efectivo en poder del cobrador a comprobante bancario/caja rural,
+    o registra manualmente el comprobante si el cliente no lo reportó oportunamente):
+      1. Actualiza el método de pago conservando `metodo_pago_original`.
+      2. Crea/asocia `DocumentoNotificacionCliente` (móvil) con referencia e imagen opcional.
+      3. Vincula con `apps.actividades` (Notificaciones al Cliente).
+      4. Opcionalmente valida de inmediato (solo personal autorizado) creando `Payment`.
+      5. Recalcula el `CierreCajaCobrador` del día del cobro.
+    """
+    ahora = timezone.now()
+    ref_limpia = (numero_referencia or "").strip()
+    obs_limpia = (observaciones or "").strip()
+    metodo_destino = nuevo_metodo_pago or GestionCobro.METODO_BOLETA
+    if metodo_destino == GestionCobro.METODO_EFECTIVO:
+        metodo_destino = GestionCobro.METODO_BOLETA
+
+    pago_creado = False
+
+    with transaction.atomic():
+        if not cobro.metodo_pago_original:
+            cobro.metodo_pago_original = cobro.metodo_pago
+
+        cobro.metodo_pago = metodo_destino
+        cobro.canal_deposito = canal_deposito or GestionCobro.CANAL_BANCO
+        cobro.depositado_por = depositado_por or GestionCobro.DEPOSITADO_COBRADOR
+        cobro.reclasificado_en = ahora
+        cobro.reclasificado_por = usuario_actor
+        if cobro.estado_conversion != GestionCobro.CONV_CONVERTIDO:
+            cobro.estado_conversion = GestionCobro.CONV_EN_TRAMITE
+        cobro.save(
+            update_fields=[
+                "metodo_pago",
+                "metodo_pago_original",
+                "canal_deposito",
+                "depositado_por",
+                "reclasificado_en",
+                "reclasificado_por",
+                "estado_conversion",
+                "actualizado_en",
+            ]
+        )
+
+        boleta = None
+        if boleta_uuid:
+            boleta = DocumentoNotificacionCliente.objects.filter(uuid_origen_movil=boleta_uuid).first()
+
+        if boleta is None:
+            boleta = DocumentoNotificacionCliente.objects.create(
+                uuid_origen_movil=boleta_uuid or uuid.uuid4(),
+                cobro=cobro,
+                numero_referencia=ref_limpia,
+                canal_deposito=cobro.canal_deposito,
+                depositado_por=cobro.depositado_por,
+                es_validacion_manual=es_validacion_manual,
+                observaciones=obs_limpia,
+                estado_validacion=DocumentoNotificacionCliente.VAL_PENDIENTE,
+                creado_local_at=creado_local_at or ahora,
+            )
+            if imagen is not None:
+                boleta.imagen = imagen
+                boleta.save(update_fields=["imagen", "actualizado_en"])
+        else:
+            boleta.numero_referencia = ref_limpia
+            boleta.canal_deposito = cobro.canal_deposito
+            boleta.depositado_por = cobro.depositado_por
+            boleta.es_validacion_manual = es_validacion_manual
+            if obs_limpia:
+                boleta.observaciones = obs_limpia
+            if imagen is not None:
+                boleta.imagen = imagen
+            boleta.save()
+
+        sincronizar_con_notificaciones_cliente(
+            boleta,
+            usuario_actor=usuario_actor,
+            crear_alerta_admin=not validar_inmediatamente,
+        )
+
+        fecha_local = timezone.localtime(cobro.creado_local_at).date()
+        recalcular_cierre_caja(cobro.cobrador, fecha=fecha_local)
+
+    if validar_inmediatamente:
+        boleta, cobro, pago_creado = procesar_validacion_boleta(
+            boleta=boleta,
+            usuario_validador=usuario_actor,
+            accion="VALIDAR",
+            crear_pago=True,
+            request=request,
+        )
+    else:
+        try:
+            log_user_action(
+                user=usuario_actor,
+                action="COBRO_MOVIL_RECLASIFICADO",
+                details=(
+                    f"Cobro #{cobro.id} reclasificado de {cobro.metodo_pago_original} a "
+                    f"{cobro.metodo_pago} ({cobro.canal_deposito}) · Ref. {boleta.numero_referencia}."
+                ),
+                request=request,
+                category_name="Pagos",
+                metadata={
+                    "cobro_id": cobro.id,
+                    "boleta_id": boleta.id,
+                    "documento_actividad_id": boleta.documento_actividad_id,
+                    "es_validacion_manual": es_validacion_manual,
+                },
+            )
+        except Exception:
+            pass
+        try:
+            send_telegram_boleta_movil(boleta, evento="PENDIENTE")
+        except Exception:
+            pass
+
+    return cobro, boleta, pago_creado
 
 
 def procesar_validacion_boleta(
@@ -210,8 +482,26 @@ def procesar_validacion_boleta(
                     pago_creado = True
 
             boleta.save()
+            if cobro.metodo_pago == GestionCobro.METODO_EFECTIVO:
+                cobro.metodo_pago = GestionCobro.METODO_BOLETA
+            if not cobro.reclasificado_en and cobro.metodo_pago_original == GestionCobro.METODO_EFECTIVO:
+                cobro.reclasificado_en = ahora
+                cobro.reclasificado_por = usuario_validador
             cobro.estado_conversion = GestionCobro.CONV_CONVERTIDO
-            cobro.save(update_fields=["estado_conversion", "actualizado_en"])
+            cobro.save(
+                update_fields=[
+                    "metodo_pago",
+                    "reclasificado_en",
+                    "reclasificado_por",
+                    "estado_conversion",
+                    "actualizado_en",
+                ]
+            )
+            sincronizar_con_notificaciones_cliente(
+                boleta,
+                usuario_actor=usuario_validador,
+                crear_alerta_admin=False,
+            )
         else:
             boleta.estado_validacion = DocumentoNotificacionCliente.VAL_RECHAZADA
             boleta.motivo_rechazo = (motivo_rechazo or "").strip()
@@ -219,8 +509,16 @@ def procesar_validacion_boleta(
             boleta.validado_at = ahora
             boleta.save()
 
+            # Si fue reclasificado desde efectivo y se rechaza la boleta,
+            # vuelve a figurar como efectivo pendiente en poder del cobrador.
+            cobro.metodo_pago = cobro.metodo_pago_original or GestionCobro.METODO_EFECTIVO
             cobro.estado_conversion = GestionCobro.CONV_SIN_CONVERTIR
-            cobro.save(update_fields=["estado_conversion", "actualizado_en"])
+            cobro.save(update_fields=["metodo_pago", "estado_conversion", "actualizado_en"])
+            sincronizar_con_notificaciones_cliente(
+                boleta,
+                usuario_actor=usuario_validador,
+                crear_alerta_admin=False,
+            )
 
         recalcular_cierre_caja(
             cobro.cobrador,

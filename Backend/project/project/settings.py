@@ -357,3 +357,17 @@ if "test" in sys.argv:
     TELEGRAM_ENABLED = False
     ALLOWED_ACCESS_START_HOUR = 0
     ALLOWED_ACCESS_END_HOUR = 24
+    SILENCED_SYSTEM_CHECKS = ["fields.E120"]
+
+    # Compatibilidad con migraciones creadas en PostgreSQL con CharField sin max_length
+    # (en SQLite, "varchar(%(max_length)s)" con max_length=None genera "varchar(None)").
+    from django.db.models.fields import CharField as _DjangoCharField
+
+    _orig_charfield_db_type = _DjangoCharField.db_type
+
+    def _sqlite_safe_charfield_db_type(self, connection):
+        if connection.vendor == "sqlite" and self.max_length is None:
+            return "varchar"
+        return _orig_charfield_db_type(self, connection)
+
+    _DjangoCharField.db_type = _sqlite_safe_charfield_db_type

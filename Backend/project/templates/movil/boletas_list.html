@@ -70,6 +70,17 @@
                     <td>
                         <div class="fw-bold font-monospace">{{ b.numero_referencia }}</div>
                         <div class="small text-muted">#{{ b.id }} · {{ b.creado_en|date:"d/m/Y H:i" }}</div>
+                        <div class="small text-muted">
+                            {{ b.get_canal_deposito_display }} · {{ b.get_depositado_por_display }}
+                            {% if b.es_validacion_manual %}
+                            <span class="mv-pill mv-pill-neutral ms-1">Manual</span>
+                            {% endif %}
+                        </div>
+                        {% if b.documento_actividad_id %}
+                        <a href="{% url 'actividades:detalle_boleta_cliente' b.documento_actividad_id %}" class="small text-decoration-none" style="color: var(--mv-red);">
+                            <i class="bi bi-bell"></i> Notificación #{{ b.documento_actividad_id }}
+                        </a>
+                        {% endif %}
                     </td>
                     <td>
                         <div class="fw-semibold">{{ b.cobro.cliente.get_full_name }}</div>
@@ -90,7 +101,12 @@
                     </td>
                     <td>
                         <div class="fw-bold">Q {{ b.monto_fmt }}</div>
-                        <div class="small text-muted">{{ b.cobro.metodo_pago }}</div>
+                        <div class="small text-muted">
+                            {{ b.cobro.metodo_pago }}
+                            {% if b.cobro.metodo_pago_original != b.cobro.metodo_pago %}
+                            <span class="text-muted">← {{ b.cobro.metodo_pago_original }}</span>
+                            {% endif %}
+                        </div>
                     </td>
                     <td>
                         {% if b.url_img %}

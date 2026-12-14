@@ -10,7 +10,9 @@ from .views import (
     LogoutMovilAPIView,
     MarcarDepositoAPIView,
     MeMovilAPIView,
+    ReclasificarCobroAPIView,
     RefreshMovilAPIView,
+    RegistrarLogMovilAPIView,
     RegistrarPinMovilAPIView,
     RegistrarUbicacionMovilAPIView,
     RestablecerPinDispositivoAPIView,
@@ -19,6 +21,7 @@ from .views import (
     SubirImagenBoletaAPIView,
     SyncPullMovilAPIView,
     UbicacionesActivasAPIView,
+    ValidacionManualCobroAPIView,
     ValidarBoletaAPIView,
 )
 
@@ -41,9 +44,11 @@ urlpatterns = [
     path("movil/dispositivos/<int:pk>/revocar/", RevocarDispositivoAPIView.as_view(), name="dispositivo_revocar"),
     path("movil/dispositivos/<int:pk>/restablecer-pin/", RestablecerPinDispositivoAPIView.as_view(), name="dispositivo_restablecer_pin"),
 
-    # Cobros idempotentes y acción "Voy a depositar"
+    # Cobros idempotentes, acción "Voy a depositar", reclasificación y validación manual
     path("cobros/", GestionCobroListCreateAPIView.as_view(), name="cobros_list_create"),
     path("cobros/<uuid:uuid_local>/marcar-deposito/", MarcarDepositoAPIView.as_view(), name="cobro_marcar_deposito"),
+    path("cobros/<uuid:uuid_local>/reclasificar/", ReclasificarCobroAPIView.as_view(), name="cobro_reclasificar"),
+    path("cobros/<uuid:uuid_local>/validacion-manual/", ValidacionManualCobroAPIView.as_view(), name="cobro_validacion_manual"),
 
     # Boletas (metadatos, cola separada de imágenes y validación backoffice)
     path("boletas/", DocumentoBoletaListCreateAPIView.as_view(), name="boletas_list_create"),
@@ -57,4 +62,7 @@ urlpatterns = [
     path("movil/ubicacion/", RegistrarUbicacionMovilAPIView.as_view(), name="ubicacion_registrar"),
     path("movil/ubicaciones/activas/", UbicacionesActivasAPIView.as_view(), name="ubicaciones_activas"),
     path("movil/ubicaciones/ruta/<int:cobrador_id>/", RutaCobradorAPIView.as_view(), name="ubicacion_ruta"),
+
+    # Reporte y consulta de logs de fallos de la app móvil
+    path("movil/logs/", RegistrarLogMovilAPIView.as_view(), name="logs_movil"),
 ]

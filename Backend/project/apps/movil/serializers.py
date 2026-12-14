@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 
 from apps.customers.models import Customer
@@ -145,11 +147,17 @@ class DocumentoNotificacionSerializer(serializers.ModelSerializer):
             "cobro_uuid",
             "cliente_nombre",
             "numero_referencia",
+            "canal_deposito",
+            "depositado_por",
+            "es_validacion_manual",
+            "observaciones",
             "url_imagen_remota",
             "estado_validacion",
             "motivo_rechazo",
             "validado_at",
             "pago_vinculado",
+            "documento_actividad",
+            "notificacion_cliente",
             "creado_local_at",
             "creado_en",
             "actualizado_en",
@@ -168,6 +176,8 @@ class GestionCobroSerializer(serializers.ModelSerializer):
     cliente_nombre = serializers.SerializerMethodField()
     codigo_credito = serializers.SerializerMethodField()
     numero_cuota = serializers.SerializerMethodField()
+    reclasificado_por_nombre = serializers.SerializerMethodField()
+    fue_reclasificado = serializers.SerializerMethodField()
     documentos = DocumentoNotificacionSerializer(many=True, read_only=True)
 
     class Meta:
@@ -190,6 +200,12 @@ class GestionCobroSerializer(serializers.ModelSerializer):
             "metodo_pago",
             "metodo_pago_original",
             "estado_conversion",
+            "canal_deposito",
+            "depositado_por",
+            "reclasificado_en",
+            "reclasificado_por",
+            "reclasificado_por_nombre",
+            "fue_reclasificado",
             "observaciones",
             "latitud",
             "longitud",
@@ -211,11 +227,20 @@ class GestionCobroSerializer(serializers.ModelSerializer):
     def get_numero_cuota(self, obj):
         return obj.cuota.mes if obj.cuota_id else None
 
+    def get_reclasificado_por_nombre(self, obj):
+        return obj.reclasificado_por.get_full_name() if obj.reclasificado_por_id else None
+
+    def get_fue_reclasificado(self, obj):
+        return bool(
+            obj.reclasificado_en
+            or (obj.metodo_pago_original and obj.metodo_pago != obj.metodo_pago_original)
+        )
+
 
 class GestionCobroCreateSerializer(serializers.Serializer):
     uuid_origen_movil = serializers.UUIDField(required=True)
     cliente_id = serializers.IntegerField(required=False)
-    cuota_id = serializers.IntegerField(required=True)
+    cuota_id = serializers.IntegerField(required=False, allow_null=True)
     credito_id = serializers.IntegerField(required=False, allow_null=True)
     monto_centavos = serializers.IntegerField(required=True, min_value=1)
     metodo_pago = serializers.ChoiceField(
@@ -227,28 +252,75 @@ class GestionCobroCreateSerializer(serializers.Serializer):
         required=False,
     )
     observaciones = serializers.CharField(required=False, allow_blank=True, default="")
+    # Datos opcionales de comprobante al momento de registrar el cobro
+    numero_referencia = serializers.CharField(required=False, allow_blank=True, default="", max_length=120)
+    boleta_uuid = serializers.UUIDField(required=False, allow_null=True)
+    canal_deposito = serializers.ChoiceField(
+        choices=GestionCobro.CANALES_DEPOSITO,
+        required=False,
+        allow_blank=True,
+        default="",
+    )
+    depositado_por = serializers.ChoiceField(
+        choices=GestionCobro.ORIGENES_DEPOSITO,
+        required=False,
+        allow_blank=True,
+        default="",
+    )
+    observaciones_comprobante = serializers.CharField(required=False, allow_blank=True, default="")
     latitud = serializers.DecimalField(
-        max_digits=10, decimal_places=7, required=False, allow_null=True, min_value=-90, max_value=90
+        max_digits=10,
+        decimal_places=7,
+        required=False,
+        allow_null=True,
+        min_value=Decimal("-90"),
+        max_value=Decimal("90"),
     )
     longitud = serializers.DecimalField(
-        max_digits=10, decimal_places=7, required=False, allow_null=True, min_value=-180, max_value=180
+        max_digits=10,
+        decimal_places=7,
+        required=False,
+        allow_null=True,
+        min_value=Decimal("-180"),
+        max_value=Decimal("180"),
     )
     creado_local_at = serializers.DateTimeField(required=False)
 
     def validate(self, attrs):
-        cuota = PaymentPlan.objects.select_related("credit_id", "credit_id__customer_id").filter(
-            id=attrs["cuota_id"]
-        ).first()
-        if cuota is None:
-            raise serializers.ValidationError({"cuota_id": "La cuota indicada no existe."})
+        from django.utils import timezone
+        from apps.movil.views.cobros import determinar_cuota_vigente_de_lista
 
         credito = None
         if attrs.get("credito_id"):
             credito = Credit.objects.select_related("customer_id").filter(id=attrs["credito_id"]).first()
             if credito is None:
                 raise serializers.ValidationError({"credito_id": "El crédito indicado no existe."})
-        elif cuota.credit_id_id:
-            credito = cuota.credit_id
+
+        cuota = None
+        if attrs.get("cuota_id"):
+            cuota = PaymentPlan.objects.select_related("credit_id", "credit_id__customer_id").filter(
+                id=attrs["cuota_id"]
+            ).first()
+            if cuota is None:
+                raise serializers.ValidationError({"cuota_id": "La cuota indicada no existe."})
+            if credito is None and cuota.credit_id_id:
+                credito = cuota.credit_id
+        elif credito is not None:
+            # Si solo enviaron credito_id, resolver automáticamente la cuota vigente
+            cuotas_cred = list(
+                PaymentPlan.objects.filter(credit_id=credito, status=False).order_by("mes", "due_date", "id")
+            )
+            cuota = determinar_cuota_vigente_de_lista(
+                cuotas_cred, timezone.localtime(timezone.now()).date()
+            )
+            if cuota is None:
+                raise serializers.ValidationError(
+                    {"cuota_id": "El crédito indicado no tiene una cuota vigente pendiente."}
+                )
+        else:
+            raise serializers.ValidationError(
+                {"cuota_id": "Debe indicar cuota_id o credito_id para registrar el cobro."}
+            )
 
         cliente = None
         if attrs.get("cliente_id"):
@@ -277,6 +349,17 @@ class DocumentoNotificacionCreateSerializer(serializers.Serializer):
     cobro_uuid = serializers.UUIDField(required=False, allow_null=True)
     cobro_id = serializers.IntegerField(required=False, allow_null=True)
     numero_referencia = serializers.CharField(required=True, max_length=120)
+    canal_deposito = serializers.ChoiceField(
+        choices=GestionCobro.CANALES_DEPOSITO,
+        required=False,
+        default=GestionCobro.CANAL_BANCO,
+    )
+    depositado_por = serializers.ChoiceField(
+        choices=GestionCobro.ORIGENES_DEPOSITO,
+        required=False,
+        default=GestionCobro.DEPOSITADO_COBRADOR,
+    )
+    observaciones = serializers.CharField(required=False, allow_blank=True, default="")
     creado_local_at = serializers.DateTimeField(required=False)
 
     def validate(self, attrs):
@@ -301,6 +384,43 @@ class DocumentoNotificacionCreateSerializer(serializers.Serializer):
         attrs["cobro_obj"] = cobro
         attrs["numero_referencia"] = attrs["numero_referencia"].strip()
         return attrs
+
+
+class ReclasificarCobroSerializer(serializers.Serializer):
+    """
+    Serializer para reclasificar un cobro (EFECTIVO -> BOLETA/TRANSFERENCIA)
+    o registrar una validación manual cuando el cliente no reportó el comprobante.
+    """
+
+    numero_referencia = serializers.CharField(required=True, max_length=120)
+    metodo_pago = serializers.ChoiceField(
+        choices=[
+            (GestionCobro.METODO_BOLETA, "Boleta"),
+            (GestionCobro.METODO_TRANSFERENCIA, "Transferencia"),
+        ],
+        required=False,
+        default=GestionCobro.METODO_BOLETA,
+    )
+    canal_deposito = serializers.ChoiceField(
+        choices=GestionCobro.CANALES_DEPOSITO,
+        required=False,
+        default=GestionCobro.CANAL_BANCO,
+    )
+    depositado_por = serializers.ChoiceField(
+        choices=GestionCobro.ORIGENES_DEPOSITO,
+        required=False,
+        default=GestionCobro.DEPOSITADO_COBRADOR,
+    )
+    observaciones = serializers.CharField(required=False, allow_blank=True, default="")
+    boleta_uuid = serializers.UUIDField(required=False, allow_null=True)
+    creado_local_at = serializers.DateTimeField(required=False)
+    validar_inmediatamente = serializers.BooleanField(required=False, default=False)
+
+    def validate_numero_referencia(self, value):
+        v = (value or "").strip()
+        if not v:
+            raise serializers.ValidationError("Debe indicar el número de referencia del comprobante.")
+        return v
 
 
 class ValidarBoletaSerializer(serializers.Serializer):
@@ -342,10 +462,16 @@ class CierreCajaSerializer(serializers.ModelSerializer):
 
 class UbicacionInputSerializer(serializers.Serializer):
     latitud = serializers.DecimalField(
-        max_digits=10, decimal_places=7, min_value=-90, max_value=90
+        max_digits=10,
+        decimal_places=7,
+        min_value=Decimal("-90"),
+        max_value=Decimal("90"),
     )
     longitud = serializers.DecimalField(
-        max_digits=10, decimal_places=7, min_value=-180, max_value=180
+        max_digits=10,
+        decimal_places=7,
+        min_value=Decimal("-180"),
+        max_value=Decimal("180"),
     )
     precision_metros = serializers.FloatField(required=False, allow_null=True, min_value=0)
     velocidad_mps = serializers.FloatField(required=False, allow_null=True, min_value=0)
@@ -377,3 +503,55 @@ class UbicacionCobradorSerializer(serializers.ModelSerializer):
             "recibido_en",
             "google_maps_url",
         ]
+
+
+class LogFalloMovilInputSerializer(serializers.Serializer):
+    """
+    Serializer para recibir reportes de errores, excepciones o fallos desde la app móvil
+    (individual o en lote tras operar offline).
+    """
+
+    NIVELES = ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+
+    level = serializers.CharField(required=False, default="ERROR", max_length=20)
+    message = serializers.CharField(required=True, max_length=4000)
+    source = serializers.CharField(required=False, allow_blank=True, default="AppMovil", max_length=80)
+    category = serializers.CharField(required=False, allow_blank=True, default="App Móvil", max_length=50)
+    screen = serializers.CharField(required=False, allow_blank=True, default="", max_length=120)
+    pantalla = serializers.CharField(required=False, allow_blank=True, default="", max_length=120)
+    error_type = serializers.CharField(required=False, allow_blank=True, default="", max_length=120)
+    stack_trace = serializers.CharField(required=False, allow_blank=True, allow_null=True, default="")
+    traceback = serializers.CharField(required=False, allow_blank=True, allow_null=True, default="")
+    app_version = serializers.CharField(required=False, allow_blank=True, default="", max_length=50)
+    os_version = serializers.CharField(required=False, allow_blank=True, default="", max_length=80)
+    device_model = serializers.CharField(required=False, allow_blank=True, default="", max_length=120)
+    device_id = serializers.CharField(required=False, allow_blank=True, default="", max_length=64)
+    offline = serializers.BooleanField(required=False, allow_null=True, default=None)
+    occurred_at = serializers.DateTimeField(required=False, allow_null=True)
+    context = serializers.DictField(required=False, default=dict)
+    metadata = serializers.DictField(required=False, default=dict)
+
+    def validate_level(self, value):
+        v = (value or "ERROR").strip().upper()
+        if v not in self.NIVELES:
+            raise serializers.ValidationError(
+                f"Nivel no válido '{value}'. Use uno de: {', '.join(self.NIVELES)}."
+            )
+        return v
+
+    def validate(self, attrs):
+        attrs["message"] = (attrs.get("message") or "").strip()[:4000]
+        if not attrs["message"]:
+            raise serializers.ValidationError({"message": "El mensaje del fallo no puede estar vacío."})
+
+        attrs["screen_final"] = (attrs.get("screen") or attrs.get("pantalla") or "").strip()[:120]
+        raw_tb = attrs.get("stack_trace") or attrs.get("traceback") or ""
+        attrs["traceback_final"] = str(raw_tb)[:15000] if raw_tb else None
+
+        ctx = {}
+        if isinstance(attrs.get("metadata"), dict):
+            ctx.update(attrs["metadata"])
+        if isinstance(attrs.get("context"), dict):
+            ctx.update(attrs["context"])
+        attrs["context_final"] = ctx
+        return attrs

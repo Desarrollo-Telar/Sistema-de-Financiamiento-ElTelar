@@ -261,6 +261,11 @@
         </div>
 
         <nav class="mv-tabs">
+            <a href="{% url 'movil_web:cobros_list' %}" class="mv-tab {% if tab_activo == 'cobros' %}active{% endif %}">
+                <i class="bi bi-wallet2"></i>
+                <span>Cobros en Campo</span>
+                <span class="mv-tab-badge">{{ nav_cobros_sin_convertir }}</span>
+            </a>
             <a href="{% url 'movil_web:boletas_list' %}" class="mv-tab {% if tab_activo == 'boletas' %}active{% endif %}">
                 <i class="bi bi-receipt"></i>
                 <span>Boletas</span>

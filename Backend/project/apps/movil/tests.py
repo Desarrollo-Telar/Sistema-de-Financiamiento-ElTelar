@@ -9,6 +9,11 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from apps.actividades.models import (
+    DocumentoNotificacionCliente as ActividadDocumentoBoleta,
+    NotificationCustomer,
+    SystemLog,
+)
 from apps.customers.models import Customer
 from apps.financings.models import Credit, Payment, PaymentPlan
 from apps.roles.models import Role
@@ -28,12 +33,20 @@ class MovilAPITestCase(TestCase):
     """Pruebas automatizadas del backend móvil (auth, PIN, revocación, idempotencia, boletas y cierre)."""
 
     def setUp(self):
+        qr_patch = patch("apps.customers.models.generate_qr")
+        qr_patch.start()
+        self.addCleanup(qr_patch.stop)
+
         self.client = APIClient()
 
         self.rol_asesor, _ = Role.objects.get_or_create(role_name="Asesor de Crédito")
         self.rol_admin, _ = Role.objects.get_or_create(role_name="Administrador")
 
-        self.sucursal = Subsidiary.objects.create(nombre="Sucursal Central")
+        self.sucursal = Subsidiary.objects.create(
+            nombre="Sucursal Central",
+            fecha_apertura=date(2024, 1, 1),
+            numero_de_cuenta_banco="3000123456",
+        )
 
         self.cobrador = User.objects.create_user(
             username="cobrador_test",
@@ -66,12 +79,13 @@ class MovilAPITestCase(TestCase):
             first_name="María",
             last_name="López",
             identification_number="2345678901234",
+            number_nit="12345678",
             email="maria@example.com",
             date_birth=date(1990, 5, 10),
             place_birth="Cobán",
             marital_status="SOLTER@",
+            profession_trade="Comerciante",
             person_type="Individual (PI)",
-            sucursal=self.sucursal,
         )
 
         hoy = timezone.localdate()
@@ -389,3 +403,323 @@ class MovilAPITestCase(TestCase):
         ruta_resp = self.client.get(reverse("movil:ubicacion_ruta", args=[self.cobrador.id]))
         self.assertEqual(ruta_resp.status_code, 200)
         self.assertEqual(ruta_resp.data["total_puntos"], 3)
+
+    def test_cartera_multiples_creditos_busqueda_y_cuota_vigente(self):
+        hoy = timezone.localdate()
+        ahora = timezone.now()
+
+        # Segundo crédito activo para el mismo cliente (María López)
+        credito_2 = Credit.objects.create(
+            proposito="Ampliación de negocio",
+            monto=Decimal("8000.00"),
+            plazo=6,
+            tasa_interes=Decimal("0.02500"),
+            fecha_inicio=hoy - timedelta(days=40),
+            fecha_vencimiento=hoy + timedelta(days=140),
+            tipo_credito="COMERCIO",
+            codigo_credito="CRED-MOV-002",
+            customer_id=self.cliente,
+            saldo_pendiente=Decimal("6500.00"),
+            saldo_actual=Decimal("6500.00"),
+            sucursal=self.sucursal,
+            is_paid_off=False,
+        )
+
+        # Mes 1: ya pagada (ciclo anterior)
+        PaymentPlan.objects.create(
+            mes=1,
+            start_date=ahora - timedelta(days=40),
+            due_date=ahora - timedelta(days=10),
+            fecha_limite=ahora - timedelta(days=5),
+            outstanding_balance=Decimal("8000.00"),
+            principal=Decimal("1300.00"),
+            interest=Decimal("200.00"),
+            installment=Decimal("1500.00"),
+            saldo_pendiente=Decimal("0.00"),
+            credit_id=credito_2,
+            sucursal=self.sucursal,
+            status=True,
+        )
+        # Mes 2: cuota VIGENTE (start_date <= hoy < fecha_limite)
+        cuota_vigente_2 = PaymentPlan.objects.create(
+            mes=2,
+            start_date=ahora - timedelta(days=4),
+            due_date=ahora + timedelta(days=25),
+            fecha_limite=ahora + timedelta(days=30),
+            outstanding_balance=Decimal("6500.00"),
+            principal=Decimal("1300.00"),
+            interest=Decimal("200.00"),
+            installment=Decimal("1500.00"),
+            saldo_pendiente=Decimal("1500.00"),
+            credit_id=credito_2,
+            sucursal=self.sucursal,
+            status=False,
+        )
+        # Mes 3: futura
+        PaymentPlan.objects.create(
+            mes=3,
+            start_date=ahora + timedelta(days=30),
+            due_date=ahora + timedelta(days=60),
+            fecha_limite=ahora + timedelta(days=65),
+            outstanding_balance=Decimal("5200.00"),
+            principal=Decimal("1300.00"),
+            interest=Decimal("200.00"),
+            installment=Decimal("1500.00"),
+            saldo_pendiente=Decimal("1500.00"),
+            credit_id=credito_2,
+            sucursal=self.sucursal,
+            status=False,
+        )
+
+        login_resp = self._login()
+        access = login_resp.data["access"]
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {access}",
+            HTTP_X_DEVICE_ID=self.device_id,
+        )
+
+        # 1. Buscar por nombre completo del cliente -> trae sus 2 créditos activos
+        r_cli = self.client.get(reverse("movil:cartera"), {"q": "María López"})
+        self.assertEqual(r_cli.status_code, 200)
+        self.assertEqual(len(r_cli.data["clientes"]), 1)
+        self.assertEqual(r_cli.data["clientes"][0]["cantidad_creditos"], 2)
+        self.assertEqual(len(r_cli.data["creditos"]), 2)
+
+        # 2. Buscar por código de crédito específico -> trae solo CRED-MOV-002 con su cuota vigente (mes 2)
+        r_cred = self.client.get(reverse("movil:cartera"), {"q": "CRED-MOV-002"})
+        self.assertEqual(r_cred.status_code, 200)
+        self.assertEqual(len(r_cred.data["creditos"]), 1)
+        cred_data = r_cred.data["creditos"][0]
+        self.assertEqual(cred_data["codigo_credito"], "CRED-MOV-002")
+        self.assertEqual(cred_data["cuota_vigente_id"], cuota_vigente_2.id)
+        self.assertEqual(cred_data["cuota_vigente"]["mes"], 2)
+        self.assertTrue(cred_data["cuota_vigente"]["es_cuota_vigente"])
+
+        vigentes_en_cuotas = [c for c in r_cred.data["cuotas"] if c["es_cuota_vigente"]]
+        self.assertEqual(len(vigentes_en_cuotas), 1)
+        self.assertEqual(vigentes_en_cuotas[0]["id"], cuota_vigente_2.id)
+
+        # 3. Registrar cobro enviando solo credito_id (sin cuota_id) -> autoselecciona cuota_vigente_2
+        cobro_resp = self.client.post(
+            reverse("movil:cobros_list_create"),
+            {
+                "uuid_origen_movil": str(uuid.uuid4()),
+                "credito_id": credito_2.id,
+                "monto_centavos": 150000,
+                "metodo_pago": "EFECTIVO",
+            },
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4()),
+        )
+        self.assertEqual(cobro_resp.status_code, 201)
+        self.assertEqual(cobro_resp.data["cuota"], cuota_vigente_2.id)
+        self.assertEqual(cobro_resp.data["cliente"], self.cliente.id)
+
+    @patch("apps.movil.views.cobros.send_telegram_boleta_movil")
+    @patch("apps.movil.services.send_telegram_boleta_movil")
+    def test_comprobante_al_registrar_reclasificacion_validacion_manual_y_notificaciones(self, _m1, _m2):
+        login_resp = self._login()
+        access = login_resp.data["access"]
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {access}",
+            HTTP_X_DEVICE_ID=self.device_id,
+        )
+
+        # 1. Registrar cobro DIRECTAMENTE con comprobante (Caja Rural depositado por cliente)
+        uuid_c1 = str(uuid.uuid4())
+        r1 = self.client.post(
+            reverse("movil:cobros_list_create"),
+            {
+                "uuid_origen_movil": uuid_c1,
+                "credito_id": self.credito.id,
+                "cuota_id": self.cuota.id,
+                "monto_centavos": 30000,
+                "metodo_pago": "BOLETA",
+                "numero_referencia": "CR-2026-0001",
+                "canal_deposito": "CAJA_RURAL",
+                "depositado_por": "CLIENTE",
+            },
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4()),
+        )
+        self.assertEqual(r1.status_code, 201)
+        self.assertEqual(r1.data["estado_conversion"], "EN_TRAMITE_DEPOSITO")
+        self.assertEqual(len(r1.data["documentos"]), 1)
+        doc1 = r1.data["documentos"][0]
+        self.assertEqual(doc1["numero_referencia"], "CR-2026-0001")
+        self.assertEqual(doc1["canal_deposito"], "CAJA_RURAL")
+        self.assertIsNotNone(doc1["documento_actividad"])
+        self.assertIsNotNone(doc1["notificacion_cliente"])
+        self.assertTrue(
+            ActividadDocumentoBoleta.objects.filter(
+                id=doc1["documento_actividad"],
+                numero_referencia="CR-2026-0001",
+                status__isnull=True,
+            ).exists()
+        )
+
+        # 2. Registrar cobro en EFECTIVO y luego RECLASIFICARLO a boleta bancaria
+        uuid_c2 = str(uuid.uuid4())
+        r2 = self.client.post(
+            reverse("movil:cobros_list_create"),
+            {
+                "uuid_origen_movil": uuid_c2,
+                "credito_id": self.credito.id,
+                "cuota_id": self.cuota.id,
+                "monto_centavos": 40000,
+                "metodo_pago": "EFECTIVO",
+            },
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4()),
+        )
+        self.assertEqual(r2.status_code, 201)
+
+        recl_resp = self.client.post(
+            reverse("movil:cobro_reclasificar", args=[uuid_c2]),
+            {
+                "numero_referencia": "BAN-2026-0002",
+                "metodo_pago": "BOLETA",
+                "canal_deposito": "BANCO",
+                "depositado_por": "COBRADOR",
+                "observaciones": "Depositado en Banrural por el cobrador",
+            },
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4()),
+        )
+        self.assertEqual(recl_resp.status_code, 200)
+        self.assertEqual(recl_resp.data["cobro"]["metodo_pago"], "BOLETA")
+        self.assertEqual(recl_resp.data["cobro"]["metodo_pago_original"], "EFECTIVO")
+        self.assertTrue(recl_resp.data["cobro"]["fue_reclasificado"])
+        self.assertEqual(recl_resp.data["cobro"]["estado_conversion"], "EN_TRAMITE_DEPOSITO")
+        self.assertIsNotNone(recl_resp.data["boleta"]["documento_actividad"])
+        # Cierre: 30000 (c1) + 40000 (c2) en trámite = 70000; efectivo pendiente = 40000 (solo c2)
+        self.assertEqual(recl_resp.data["cierre_caja"]["en_tramite_deposito_centavos"], 70000)
+        self.assertEqual(recl_resp.data["cierre_caja"]["efectivo_pendiente_centavos"], 40000)
+
+        # 3. Cobro en EFECTIVO donde el cliente NO reportó comprobante -> VALIDACIÓN MANUAL por supervisor
+        uuid_c3 = str(uuid.uuid4())
+        r3 = self.client.post(
+            reverse("movil:cobros_list_create"),
+            {
+                "uuid_origen_movil": uuid_c3,
+                "credito_id": self.credito.id,
+                "cuota_id": self.cuota.id,
+                "monto_centavos": 25000,
+                "metodo_pago": "EFECTIVO",
+            },
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4()),
+        )
+        self.assertEqual(r3.status_code, 201)
+
+        self.client.force_authenticate(user=self.admin_user)
+        man_resp = self.client.post(
+            reverse("movil:cobro_validacion_manual", args=[uuid_c3]),
+            {
+                "numero_referencia": "MANUAL-2026-0003",
+                "canal_deposito": "CAJA_RURAL",
+                "depositado_por": "CLIENTE",
+                "observaciones": "Validado manualmente contra estado de cuenta",
+                "validar_inmediatamente": True,
+            },
+            format="json",
+        )
+        self.assertEqual(man_resp.status_code, 200)
+        self.assertTrue(man_resp.data["pago_creado"])
+        self.assertTrue(man_resp.data["boleta"]["es_validacion_manual"])
+        self.assertEqual(man_resp.data["boleta"]["estado_validacion"], "VALIDADA")
+        self.assertEqual(man_resp.data["cobro"]["estado_conversion"], "CONVERTIDO")
+        self.assertEqual(man_resp.data["cobro"]["metodo_pago"], "BOLETA")
+        self.assertEqual(man_resp.data["cobro"]["metodo_pago_original"], "EFECTIVO")
+        self.assertTrue(Payment.objects.filter(numero_referencia="MANUAL-2026-0003").exists())
+        self.assertTrue(
+            ActividadDocumentoBoleta.objects.filter(
+                id=man_resp.data["boleta"]["documento_actividad"],
+                status=True,
+            ).exists()
+        )
+        self.assertEqual(NotificationCustomer.objects.filter(cliente=self.cliente).count(), 3)
+        # Cierre actualizado: c3 (25000) ya pasó a convertido y depósitos; c2 (40000) sigue pendiente
+        self.assertEqual(man_resp.data["cierre_caja"]["convertido_centavos"], 25000)
+        self.assertEqual(man_resp.data["cierre_caja"]["depositos_centavos"], 25000)
+        self.assertEqual(man_resp.data["cierre_caja"]["efectivo_pendiente_centavos"], 40000)
+
+    def test_registrar_logs_fallos_app_individual_lote_y_sin_sesion(self):
+        # 1. Log individual autenticado (sanitiza datos sensibles en context)
+        login_resp = self._login()
+        access = login_resp.data["access"]
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {access}",
+            HTTP_X_DEVICE_ID=self.device_id,
+        )
+
+        r1 = self.client.post(
+            reverse("movil:logs_movil"),
+            {
+                "level": "error",
+                "source": "SyncService",
+                "screen": "RegistrarCobroPage",
+                "error_type": "StateError",
+                "message": "No se pudo sincronizar cobro offline",
+                "stack_trace": "#0 SyncService.push (sync.dart:42)",
+                "app_version": "1.0.2+5",
+                "os_version": "Android 14",
+                "device_model": "Samsung A54",
+                "offline": True,
+                "context": {
+                    "cobro_uuid": "abc-123",
+                    "password": "secreto_no_guardar",
+                    "token": "jwt_no_guardar",
+                },
+            },
+            format="json",
+        )
+        self.assertEqual(r1.status_code, 201)
+        self.assertEqual(r1.data["registrados"], 1)
+        log1 = SystemLog.objects.get(id=r1.data["log_ids"][0])
+        self.assertEqual(log1.level.name, "ERROR")
+        self.assertIn("RegistrarCobroPage", log1.source)
+        self.assertEqual(log1.metadata["usuario"]["username"], "cobrador_test")
+        self.assertEqual(log1.metadata["context"]["password"], "***REDACTED***")
+        self.assertEqual(log1.metadata["context"]["token"], "***REDACTED***")
+
+        # 2. Lote offline de múltiples fallos
+        r2 = self.client.post(
+            reverse("movil:logs_movil"),
+            {
+                "logs": [
+                    {"level": "WARNING", "source": "DriftDB", "message": "Reintento de escritura local"},
+                    {"level": "CRITICAL", "source": "AuthService", "message": "Error fatal al abrir bóveda"},
+                ]
+            },
+            format="json",
+        )
+        self.assertEqual(r2.status_code, 201)
+        self.assertEqual(r2.data["registrados"], 2)
+
+        # 3. Crash sin sesión o con JWT vencido -> debe registrarse igualmente (no devolver 401)
+        self.client.credentials(HTTP_AUTHORIZATION="Bearer token_invalido_o_vencido")
+        r3 = self.client.post(
+            reverse("movil:logs_movil"),
+            {
+                "level": "ERROR",
+                "source": "LoginPage",
+                "message": "Timeout al conectar en arranque",
+                "device_id": self.device_id,
+            },
+            format="json",
+        )
+        self.assertEqual(r3.status_code, 201)
+        log3 = SystemLog.objects.get(id=r3.data["log_ids"][0])
+        self.assertTrue(log3.metadata["jwt_expirado_o_invalido"])
+
+        # 4. Consulta GET solo para supervisores/programadores
+        self.client.credentials()
+        self.client.force_authenticate(user=self.cobrador)
+        g_forb = self.client.get(reverse("movil:logs_movil"))
+        self.assertEqual(g_forb.status_code, 403)
+
+        self.client.force_authenticate(user=self.admin_user)
+        g_ok = self.client.get(reverse("movil:logs_movil"), {"level": "ERROR"})
+        self.assertEqual(g_ok.status_code, 200)
+        self.assertEqual(g_ok.data["total"], 2)

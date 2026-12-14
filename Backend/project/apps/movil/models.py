@@ -154,6 +154,24 @@ class GestionCobro(models.Model):
         (CONV_CONVERTIDO, "Convertido"),
     ]
 
+    CANAL_BANCO = "BANCO"
+    CANAL_CAJA_RURAL = "CAJA_RURAL"
+    CANAL_TRANSFERENCIA = "TRANSFERENCIA"
+    CANALES_DEPOSITO = [
+        (CANAL_BANCO, "Cuenta Bancaria"),
+        (CANAL_CAJA_RURAL, "Caja Rural"),
+        (CANAL_TRANSFERENCIA, "Transferencia Bancaria"),
+    ]
+
+    DEPOSITADO_COBRADOR = "COBRADOR"
+    DEPOSITADO_CLIENTE = "CLIENTE"
+    DEPOSITADO_OFICINA = "OFICINA"
+    ORIGENES_DEPOSITO = [
+        (DEPOSITADO_COBRADOR, "Cobrador"),
+        (DEPOSITADO_CLIENTE, "Cliente"),
+        (DEPOSITADO_OFICINA, "Personal de Oficina"),
+    ]
+
     uuid_origen_movil = models.UUIDField(
         unique=True,
         default=uuid.uuid4,
@@ -219,6 +237,33 @@ class GestionCobro(models.Model):
         default=CONV_SIN_CONVERTIR,
         db_index=True,
         verbose_name="Estado de Conversión",
+    )
+    canal_deposito = models.CharField(
+        max_length=25,
+        choices=CANALES_DEPOSITO,
+        blank=True,
+        default="",
+        verbose_name="Canal de Depósito",
+    )
+    depositado_por = models.CharField(
+        max_length=20,
+        choices=ORIGENES_DEPOSITO,
+        blank=True,
+        default="",
+        verbose_name="Depositado Por",
+    )
+    reclasificado_en = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="Fecha de Reclasificación",
+    )
+    reclasificado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="cobros_movil_reclasificados",
+        verbose_name="Reclasificado Por",
     )
     observaciones = models.TextField(
         blank=True,
@@ -301,6 +346,29 @@ class DocumentoNotificacionCliente(models.Model):
         db_index=True,
         verbose_name="Número de Referencia",
     )
+    canal_deposito = models.CharField(
+        max_length=25,
+        choices=GestionCobro.CANALES_DEPOSITO,
+        blank=True,
+        default=GestionCobro.CANAL_BANCO,
+        verbose_name="Canal de Depósito",
+    )
+    depositado_por = models.CharField(
+        max_length=20,
+        choices=GestionCobro.ORIGENES_DEPOSITO,
+        blank=True,
+        default=GestionCobro.DEPOSITADO_COBRADOR,
+        verbose_name="Depositado Por",
+    )
+    es_validacion_manual = models.BooleanField(
+        default=False,
+        verbose_name="Validación Manual (sin reporte oportuno)",
+    )
+    observaciones = models.TextField(
+        blank=True,
+        default="",
+        verbose_name="Observaciones del Comprobante",
+    )
     imagen = models.ImageField(
         upload_to="movil/boletas/",
         blank=True,
@@ -339,6 +407,22 @@ class DocumentoNotificacionCliente(models.Model):
         on_delete=models.SET_NULL,
         related_name="documentos_movil",
         verbose_name="Pago Vinculado en Financings",
+    )
+    documento_actividad = models.ForeignKey(
+        "actividades.DocumentoNotificacionCliente",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="boletas_movil",
+        verbose_name="Documento en Notificaciones al Cliente",
+    )
+    notificacion_cliente = models.ForeignKey(
+        "actividades.NotificationCustomer",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="boletas_movil",
+        verbose_name="Notificación al Cliente",
     )
     creado_local_at = models.DateTimeField(
         null=True,
