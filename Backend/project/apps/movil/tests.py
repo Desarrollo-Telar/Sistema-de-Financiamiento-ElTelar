@@ -877,3 +877,73 @@ class MovilAPITestCase(TestCase):
         self.assertEqual(r_list.status_code, 200)
         self.assertEqual(r_list.data["total"], 1)
         self.assertEqual(r_list.data["cobranzas"][0]["id"], cob_id)
+
+        # 7. Eliminar cobranza pendiente -> 200 y deja respaldo en HistorialCobranza(accion='eliminacion')
+        r_del = self.client.delete(
+            reverse("movil:cobranzas_detail_update", args=[cob_id]),
+            HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4()),
+        )
+        self.assertEqual(r_del.status_code, 200)
+        self.assertTrue(r_del.data["eliminada"])
+        self.assertFalse(Cobranza.objects.filter(pk=cob_id).exists())
+        self.assertTrue(HistorialCobranza.objects.filter(accion="eliminacion").exists())
+
+        # 8. Bloquear eliminación de cobranza COMPLETADA -> 409
+        cob_comp = Cobranza.objects.create(
+            credito=self.credito,
+            asesor_credito=asesor,
+            cuota=self.cuota,
+            tipo_cobranza="normal",
+            tipo_gestion="visita",
+            resultado="Pago realizado",
+            estado_cobranza="COMPLETADO",
+            monto_pendiente=Decimal("0.00"),
+            interes_pendiente=Decimal("0.00"),
+            mora_pendiente=Decimal("0.00"),
+            telefono_contacto="55551111",
+        )
+        r_del_comp = self.client.delete(reverse("movil:cobranzas_detail_update", args=[cob_comp.id]))
+        self.assertEqual(r_del_comp.status_code, 409)
+
+        # 9. Eliminar cobro SIN_CONVERTIR -> 200 y recalcula cierre a 0
+        uuid_cobro = str(uuid.uuid4())
+        rc = self.client.post(
+            reverse("movil:cobros_list_create"),
+            {
+                "uuid_origen_movil": uuid_cobro,
+                "credito_id": self.credito.id,
+                "cuota_id": self.cuota.id,
+                "monto_centavos": 15000,
+                "metodo_pago": "EFECTIVO",
+            },
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4()),
+        )
+        self.assertEqual(rc.status_code, 201)
+
+        r_del_cobro = self.client.delete(
+            reverse("movil:cobro_detail_delete", args=[uuid_cobro]),
+            HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4()),
+        )
+        self.assertEqual(r_del_cobro.status_code, 200)
+        self.assertTrue(r_del_cobro.data["eliminado"])
+        self.assertEqual(r_del_cobro.data["cierre_caja"]["efectivo_pendiente_centavos"], 0)
+        self.assertFalse(GestionCobro.objects.filter(uuid_origen_movil=uuid_cobro).exists())
+
+        # 10. Bloquear eliminación de cobro CONVERTIDO -> 409
+        cobro_conv = GestionCobro.objects.create(
+            uuid_origen_movil=uuid.uuid4(),
+            cobrador=self.cobrador,
+            sucursal=self.sucursal,
+            cliente=self.cliente,
+            credito=self.credito,
+            cuota=self.cuota,
+            monto_centavos=20000,
+            metodo_pago=GestionCobro.METODO_BOLETA,
+            metodo_pago_original=GestionCobro.METODO_EFECTIVO,
+            estado_conversion=GestionCobro.CONV_CONVERTIDO,
+        )
+        r_del_conv = self.client.delete(
+            reverse("movil:cobro_detail_delete", args=[cobro_conv.uuid_origen_movil])
+        )
+        self.assertEqual(r_del_conv.status_code, 409)

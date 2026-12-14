@@ -310,8 +310,10 @@ class CobranzaMovilListCreateAPIView(APIView):
 
 class CobranzaMovilDetailUpdateAPIView(APIView):
     """
-    GET   /api/movil/cobranzas/<pk>/  -> Detalle de una gestión de cobranza.
-    PATCH /api/movil/cobranzas/<pk>/  -> Registra seguimiento o reprogramación de pago.
+    GET    /api/movil/cobranzas/<pk>/  -> Detalle de una gestión de cobranza.
+    PATCH  /api/movil/cobranzas/<pk>/  -> Registra seguimiento o reprogramación de pago.
+    DELETE /api/movil/cobranzas/<pk>/  -> Elimina una gestión de cobranza no completada
+                                          (conservando respaldo en `HistorialCobranza`).
     """
 
     permission_classes = [DispositivoActivoPermission]
@@ -371,5 +373,53 @@ class CobranzaMovilDetailUpdateAPIView(APIView):
                 "cobranza": CobranzaMovilSerializer(cobranza).data,
             }
             guardar_respuesta_idempotente(request, status.HTTP_200_OK, payload)
+
+        return Response(payload, status=status.HTTP_200_OK)
+
+    def delete(self, request, pk):
+        cached = buscar_respuesta_idempotente(request)
+        if cached is not None:
+            return cached
+
+        cobranza = self._get_cobranza(request, pk)
+        if (cobranza.estado_cobranza or "").upper() == "COMPLETADO":
+            return Response(
+                {
+                    "code": "cobranza_completada",
+                    "detail": "No se puede eliminar una gestión de cobranza que ya está completada.",
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        info_log = {
+            "cobranza_id": cobranza.id,
+            "codigo_gestion": cobranza.codigo_gestion,
+            "credito_id": cobranza.credito_id,
+            "cuota_id": cobranza.cuota_id,
+            "resultado": cobranza.resultado,
+            "estado_cobranza": cobranza.estado_cobranza,
+        }
+
+        with transaction.atomic():
+            cobranza._usuario_actor = request.user
+            cobranza.delete()
+            payload = {
+                "eliminada": True,
+                "id": pk,
+                "detail": "Gestión de cobranza eliminada correctamente.",
+            }
+            guardar_respuesta_idempotente(request, status.HTTP_200_OK, payload)
+
+        try:
+            log_user_action(
+                user=request.user,
+                action="COBRANZA_MOVIL_ELIMINADA",
+                details=f"Se eliminó la gestión de cobranza #{pk} ({info_log['codigo_gestion'] or 'sin código'}).",
+                request=request,
+                category_name="Cobranza",
+                metadata=info_log,
+            )
+        except Exception:
+            pass
 
         return Response(payload, status=status.HTTP_200_OK)

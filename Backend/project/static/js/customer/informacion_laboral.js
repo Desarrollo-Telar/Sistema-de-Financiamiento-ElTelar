@@ -1,6 +1,41 @@
 import {postLaboral} from '../API/workinginformation/post_api.js';
 import {postDireccion} from '../API/address/post_api.js';
 
+function extraerCoordenadasMaps(urlStr) {
+  if (!urlStr) return null;
+  const patrones = [
+    /@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/,
+    /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/,
+    /[?&](?:q|query|ll|destination)=(-?\d+(?:\.\d+)?)(?:,|%2C)\s*(-?\d+(?:\.\d+)?)/i,
+  ];
+  for (let i = 0; i < patrones.length; i++) {
+    const match = urlStr.match(patrones[i]);
+    if (match) {
+      return { lat: match[1], lng: match[2] };
+    }
+  }
+  return null;
+}
+
+function normalizarUrl(raw) {
+  const val = String(raw || '').trim();
+  if (!val) return '';
+  if (!/^https?:\/\//i.test(val)) {
+    return 'https://' + val;
+  }
+  return val;
+}
+
+function esUrlHttpValida(urlStr) {
+  if (!urlStr) return false;
+  try {
+    const parsed = new URL(urlStr);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch (e) {
+    return false;
+  }
+}
+
 async function guardar_informacion_laboral(cliente){
   let formData = new FormData();
 
@@ -35,8 +70,9 @@ async function guardar_direccion_laboral(cliente, subsidiary){
   let number  = document.getElementById('zona').value;
   let city = document.getElementById('departamento').value;
   let state  = document.getElementById('municipio').value;
-  let latitud = document.getElementById('latitud').value;
-  let longitud  = document.getElementById('longitud').value;
+  let latitud = (document.getElementById('latitud')?.value || '').trim();
+  let longitud  = (document.getElementById('longitud')?.value || '').trim();
+  let direccion_url = normalizarUrl(document.getElementById('direccion_url')?.value || '');
 
   formData.append('type_address', 'Dirección de Trabajo' )
   formData.append('customer_id', cliente )
@@ -46,7 +82,8 @@ async function guardar_direccion_laboral(cliente, subsidiary){
   formData.append('street', street )
   formData.append('number', number )
   formData.append('city', city )
-  formData.append('state', state )  
+  formData.append('state', state )
+  formData.append('direccion_url', direccion_url )
   formData.append('latitud', latitud )
   formData.append('longitud', longitud )
 
@@ -63,6 +100,12 @@ document.addEventListener("DOMContentLoaded", () => {
   const summaryList = document.getElementById("summaryList");
   const editAgainBtn = document.getElementById("editAgain");
 
+  const inputMapsUrl = document.getElementById("direccion_url");
+  const inputLatitud = document.getElementById("latitud");
+  const inputLongitud = document.getElementById("longitud");
+  const btnAbrirMaps = document.getElementById("btnAbrirGoogleMaps");
+  const badgeMapsCoords = document.getElementById("badgeMapsCoords");
+
   // CORREGIDO: 'document' en minúsculas
   let cliente = document.getElementById('customer_id').value;
   let subsidiary = document.getElementById('subsidiary').value;
@@ -71,6 +114,7 @@ document.addEventListener("DOMContentLoaded", () => {
     empresa: "Empresa",
     cargo: "Cargo o puesto",
     tipoContrato: "Tipo de contrato",
+    FuenteIngreso: "Fuente de ingreso",
     fechaIngreso: "Fecha de ingreso",
     salario: "Salario mensual",
     telefonoEmpresa: "Teléfono de la empresa",
@@ -80,6 +124,9 @@ document.addEventListener("DOMContentLoaded", () => {
     municipio: "Municipio",
     zona: "Zona / colonia",
     codigoPostal: "Código postal",
+    direccion_url: "URL de Google Maps",
+    latitud: "Latitud",
+    longitud: "Longitud",
     direccionCompleta: "Dirección",
     referencia: "Punto de referencia",
   };
@@ -91,13 +138,105 @@ document.addEventListener("DOMContentLoaded", () => {
     independiente: "Independiente",
   };
 
+  function actualizarEstadoMaps() {
+    if (!inputMapsUrl) return;
+    const raw = String(inputMapsUrl.value || "").trim();
+    const urlNormalizada = normalizarUrl(raw);
+    const urlValida = esUrlHttpValida(urlNormalizada);
+
+    if (btnAbrirMaps) {
+      if (urlValida) {
+        btnAbrirMaps.href = urlNormalizada;
+        btnAbrirMaps.classList.remove("is-disabled");
+        btnAbrirMaps.setAttribute("aria-disabled", "false");
+      } else {
+        btnAbrirMaps.href = "#";
+        btnAbrirMaps.classList.add("is-disabled");
+        btnAbrirMaps.setAttribute("aria-disabled", "true");
+      }
+    }
+
+    const coords = extraerCoordenadasMaps(raw);
+    if (coords) {
+      if (inputLatitud) inputLatitud.value = coords.lat;
+      if (inputLongitud) inputLongitud.value = coords.lng;
+      if (badgeMapsCoords) badgeMapsCoords.hidden = false;
+      if (inputLatitud) setFieldError(inputLatitud, "");
+      if (inputLongitud) setFieldError(inputLongitud, "");
+    } else if (badgeMapsCoords) {
+      badgeMapsCoords.hidden = true;
+    }
+
+    updateProgress();
+  }
+
+  if (inputMapsUrl) {
+    inputMapsUrl.addEventListener("input", actualizarEstadoMaps);
+    inputMapsUrl.addEventListener("paste", () => {
+      setTimeout(actualizarEstadoMaps, 30);
+    });
+    inputMapsUrl.addEventListener("blur", () => {
+      const val = String(inputMapsUrl.value || "").trim();
+      if (val && !/^https?:\/\//i.test(val)) {
+        inputMapsUrl.value = "https://" + val;
+      }
+      actualizarEstadoMaps();
+      if (val) {
+        validateLocationFields();
+      }
+    });
+    actualizarEstadoMaps();
+  }
+
+  function validateLocationFields() {
+    if (!inputMapsUrl && !inputLatitud && !inputLongitud) return true;
+
+    const urlRaw = String(inputMapsUrl?.value || "").trim();
+    const lat = String(inputLatitud?.value || "").trim();
+    const lng = String(inputLongitud?.value || "").trim();
+
+    if (urlRaw) {
+      const urlNorm = normalizarUrl(urlRaw);
+      if (!esUrlHttpValida(urlNorm)) {
+        setFieldError(
+          inputMapsUrl,
+          "Ingresa una URL válida de Google Maps (ej. https://maps.app.goo.gl/... o https://www.google.com/maps/...)."
+        );
+        return false;
+      }
+      setFieldError(inputMapsUrl, "");
+      if (inputLatitud) setFieldError(inputLatitud, "");
+      if (inputLongitud) setFieldError(inputLongitud, "");
+      return true;
+    }
+
+    if (lat && lng) {
+      if (inputMapsUrl) setFieldError(inputMapsUrl, "");
+      if (inputLatitud) setFieldError(inputLatitud, "");
+      if (inputLongitud) setFieldError(inputLongitud, "");
+      return true;
+    }
+
+    if (inputMapsUrl) {
+      setFieldError(
+        inputMapsUrl,
+        "Debe ingresar la URL de Google Maps (o en su defecto la latitud y longitud)."
+      );
+    }
+    return false;
+  }
+
   function validateField(field) {
     const value = field.value.trim();
     let message = "";
 
-    if (field.hasAttribute("required") && !value) {
+    if (field.id === "direccion_url") {
+      if (value && !esUrlHttpValida(normalizarUrl(value))) {
+        message = "Ingresa una URL válida de Google Maps (ej. https://maps.app.goo.gl/... o https://www.google.com/maps/...).";
+      }
+    } else if (field.hasAttribute("required") && !value) {
       message = "Este campo es obligatorio.";
-    }  else if (field.type === "tel" && value && !/^[0-9+\s()-]{7,15}$/.test(value)) {
+    } else if (field.type === "tel" && value && !/^[0-9+\s()-]{7,15}$/.test(value)) {
       message = "Ingresa un teléfono válido.";
     } else if (field.type === "number" && value && Number(value) < 0) {
       message = "El valor no puede ser negativo.";
@@ -113,6 +252,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function setFieldError(field, message) {
+    if (!field) return;
     const errorEl = document.querySelector(`[data-error-for="${field.id}"]`);
     if (errorEl) errorEl.textContent = message;
     field.classList.toggle("is-invalid", Boolean(message));
@@ -125,6 +265,9 @@ document.addEventListener("DOMContentLoaded", () => {
     fields.forEach((field) => {
       if (!validateField(field)) valid = false;
     });
+    if (section.id === "direccion" && !validateLocationFields()) {
+      valid = false;
+    }
     return valid;
   }
 
@@ -132,6 +275,12 @@ document.addEventListener("DOMContentLoaded", () => {
     field.addEventListener("blur", () => validateField(field));
     field.addEventListener("input", () => {
       if (field.classList.contains("is-invalid")) validateField(field);
+      if (
+        (field.id === "direccion_url" || field.id === "latitud" || field.id === "longitud") &&
+        inputMapsUrl?.classList.contains("is-invalid")
+      ) {
+        validateLocationFields();
+      }
     });
   });
 
@@ -178,7 +327,15 @@ document.addEventListener("DOMContentLoaded", () => {
     const fields = Array.from(form.querySelectorAll("input, select, textarea"));
     const required = fields.filter((f) => f.hasAttribute("required"));
     const filled = required.filter((f) => f.value.trim() !== "");
-    const percent = required.length ? Math.round((filled.length / required.length) * 100) : 0;
+
+    const hasLocation =
+      esUrlHttpValida(normalizarUrl(inputMapsUrl?.value || "")) ||
+      (String(inputLatitud?.value || "").trim() !== "" &&
+        String(inputLongitud?.value || "").trim() !== "");
+
+    const total = required.length + 1;
+    const completed = filled.length + (hasLocation ? 1 : 0);
+    const percent = total ? Math.round((completed / total) * 100) : 0;
     progressFill.style.width = `${percent}%`;
     progressValue.textContent = `${percent}%`;
   }
@@ -186,6 +343,21 @@ document.addEventListener("DOMContentLoaded", () => {
   form.addEventListener("input", updateProgress);
   form.addEventListener("change", updateProgress);
   updateProgress();
+
+  function extraerMensajeErrorServidor(data) {
+    if (!data) return "Ocurrió un problema en el servidor.";
+    if (typeof data === "string") return data;
+    if (data.message) return data.message;
+    if (data.error) return data.error;
+    if (data.detail) return data.detail;
+    const mensajes = Object.entries(data)
+      .map(([campo, valor]) => {
+        const texto = Array.isArray(valor) ? valor.join(" ") : String(valor);
+        return `${FIELD_LABELS[campo] || campo}: ${texto}`;
+      })
+      .join("\n");
+    return mensajes || "Ocurrió un problema en el servidor.";
+  }
 
   // CORREGIDO: Agregado 'async' aquí abajo para soportar await
   form.addEventListener("submit", async (event) => {
@@ -206,7 +378,10 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       const data = Object.fromEntries(new FormData(form).entries());
-      
+      if (data.direccion_url) {
+        data.direccion_url = normalizarUrl(data.direccion_url);
+      }
+
       // Llamadas asíncronas correctas
       await guardar_informacion_laboral(cliente);
       await guardar_direccion_laboral(cliente, subsidiary);
@@ -222,7 +397,7 @@ document.addEventListener("DOMContentLoaded", () => {
           Swal.fire({
               icon: "error",
               title: `Error ${error.response.status}`,
-              text: error.response.data.message || 'Ocurrió un problema en el servidor.',
+              text: extraerMensajeErrorServidor(error.response.data),
               timer: 10000,
               showConfirmButton: false,
           });
@@ -256,7 +431,7 @@ document.addEventListener("DOMContentLoaded", () => {
     summaryList.innerHTML = "";
 
     Object.entries(data).forEach(([key, rawValue]) => {
-      if (!rawValue) return;
+      if (!rawValue || key === "csrfmiddlewaretoken") return;
 
       let value = rawValue;
       if (key === "tipoContrato") value = CONTRATO_LABELS[rawValue] || rawValue;
@@ -266,7 +441,18 @@ document.addEventListener("DOMContentLoaded", () => {
       const dt = document.createElement("dt");
       dt.textContent = FIELD_LABELS[key] || key;
       const dd = document.createElement("dd");
-      dd.textContent = value;
+
+      if (key === "direccion_url" && esUrlHttpValida(value)) {
+        const link = document.createElement("a");
+        link.href = value;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = value;
+        link.style.wordBreak = "break-all";
+        dd.appendChild(link);
+      } else {
+        dd.textContent = value;
+      }
 
       summaryList.append(dt, dd);
     });
@@ -276,7 +462,7 @@ document.addEventListener("DOMContentLoaded", () => {
     summary.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  editAgainBtn.addEventListener("click", () => {
+  editAgainBtn?.addEventListener("click", () => {
     summary.hidden = true;
     form.hidden = false;
     goToSection("laboral");

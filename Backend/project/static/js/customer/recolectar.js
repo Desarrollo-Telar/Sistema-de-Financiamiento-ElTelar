@@ -75,8 +75,9 @@ export function recoletarInformacionDireccionTrabajo(customer_id) {
     form_data.append('state', document.getElementById('state2').value);
     form_data.append('country', document.getElementById('country2').value);
     form_data.append('type_address', 'Dirección de Trabajo');
-    form_data.append('latitud', document.getElementById('latitud2').value);
-    form_data.append('longitud', document.getElementById('longitud2').value);
+    form_data.append('direccion_url', (document.getElementById('direccion_url2')?.value || '').trim());
+    form_data.append('latitud', (document.getElementById('latitud2')?.value || '').trim());
+    form_data.append('longitud', (document.getElementById('longitud2')?.value || '').trim());
     form_data.append('customer_id', customer_id);
     return form_data;
 }

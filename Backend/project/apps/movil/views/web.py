@@ -399,6 +399,61 @@ def accion_cobro_movil(request, cobro_id):
     return redirect("movil_web:cobros_list")
 
 
+@_solo_supervisor_web
+@require_POST
+def eliminar_cobro_movil(request, cobro_id):
+    cobro = get_object_or_404(
+        GestionCobro.objects.select_related("cobrador", "cliente").prefetch_related("documentos__documento_actividad"),
+        id=cobro_id,
+    )
+    es_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+
+    tiene_validada = cobro.documentos.filter(
+        Q(estado_validacion=DocumentoNotificacionCliente.VAL_VALIDADA)
+        | Q(pago_vinculado__isnull=False)
+    ).exists()
+
+    if cobro.estado_conversion == GestionCobro.CONV_CONVERTIDO or tiene_validada:
+        msg = "No se puede eliminar un cobro que ya fue validado o convertido a pago."
+        if es_ajax:
+            return JsonResponse({"ok": False, "error": msg}, status=409)
+        messages.error(request, msg)
+        return redirect("movil_web:cobros_list")
+
+    cobrador = cobro.cobrador
+    fecha_local = timezone.localtime(cobro.creado_local_at).date()
+    info = {
+        "cobro_id": cobro.id,
+        "uuid_origen_movil": str(cobro.uuid_origen_movil),
+        "monto_centavos": cobro.monto_centavos,
+    }
+
+    for doc in list(cobro.documentos.all()):
+        if doc.documento_actividad is not None and doc.documento_actividad.status is not True:
+            doc.documento_actividad.delete()
+
+    cobro.delete()
+    recalcular_cierre_caja(cobrador, fecha=fecha_local)
+
+    try:
+        log_user_action(
+            user=request.user,
+            action="COBRO_MOVIL_ELIMINADO",
+            details=f"Cobro móvil #{info['cobro_id']} eliminado desde el panel web.",
+            request=request,
+            category_name="Pagos",
+            metadata=info,
+        )
+    except Exception:
+        pass
+
+    msg = f"Cobro #{info['cobro_id']} eliminado y cierre de caja recalculado."
+    if es_ajax:
+        return JsonResponse({"ok": True, "message": msg})
+    messages.success(request, msg)
+    return redirect("movil_web:cobros_list")
+
+
 # =========================================================================
 # 2. MONITOR DE CIERRES DE CAJA POR COBRADOR
 # =========================================================================

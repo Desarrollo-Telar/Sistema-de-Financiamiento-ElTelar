@@ -7,6 +7,7 @@ from .views import (
     CobranzaMovilListCreateAPIView,
     DispositivosListAPIView,
     DocumentoBoletaListCreateAPIView,
+    GestionCobroDetailDeleteAPIView,
     GestionCobroListCreateAPIView,
     LoginMovilAPIView,
     LogoutMovilAPIView,
@@ -46,8 +47,9 @@ urlpatterns = [
     path("movil/dispositivos/<int:pk>/revocar/", RevocarDispositivoAPIView.as_view(), name="dispositivo_revocar"),
     path("movil/dispositivos/<int:pk>/restablecer-pin/", RestablecerPinDispositivoAPIView.as_view(), name="dispositivo_restablecer_pin"),
 
-    # Cobros idempotentes, acción "Voy a depositar", reclasificación y validación manual
+    # Cobros idempotentes, detalle/eliminación, acción "Voy a depositar", reclasificación y validación manual
     path("cobros/", GestionCobroListCreateAPIView.as_view(), name="cobros_list_create"),
+    path("cobros/<uuid:uuid_local>/", GestionCobroDetailDeleteAPIView.as_view(), name="cobro_detail_delete"),
     path("cobros/<uuid:uuid_local>/marcar-deposito/", MarcarDepositoAPIView.as_view(), name="cobro_marcar_deposito"),
     path("cobros/<uuid:uuid_local>/reclasificar/", ReclasificarCobroAPIView.as_view(), name="cobro_reclasificar"),
     path("cobros/<uuid:uuid_local>/validacion-manual/", ValidacionManualCobroAPIView.as_view(), name="cobro_validacion_manual"),

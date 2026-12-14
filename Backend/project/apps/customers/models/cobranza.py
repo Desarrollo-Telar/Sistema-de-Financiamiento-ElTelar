@@ -227,8 +227,9 @@ class Cobranza(models.Model):
             if self.asesor_credito_id and self.asesor_credito
             else getattr(self, "_usuario_actor", None)
         )
+        cobranza_ref = self if (accion != 'eliminacion' and self.pk is not None) else None
         HistorialCobranza.objects.create(
-            cobranza=self,
+            cobranza=cobranza_ref,
             usuario=usuario_hist,
             accion=accion,
             datos_anteriores=datos_anteriores,

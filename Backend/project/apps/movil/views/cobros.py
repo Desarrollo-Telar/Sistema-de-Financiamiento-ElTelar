@@ -12,6 +12,7 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.actividades.utils import log_user_action
 from apps.customers.models import Cobranza, CreditCounselor
 from apps.financings.models import Credit, PaymentPlan
 from project.telegram_bot import send_telegram_boleta_movil
@@ -490,6 +491,98 @@ class GestionCobroListCreateAPIView(APIView):
                 pass
 
         return Response(data, status=status.HTTP_201_CREATED)
+
+
+class GestionCobroDetailDeleteAPIView(APIView):
+    """
+    GET    /api/cobros/<uuid_local>/  -> Detalle de un cobro móvil.
+    DELETE /api/cobros/<uuid_local>/  -> Elimina un cobro no validado/convertido, limpia
+                                         boletas pendientes vinculadas y recalcula el cierre de caja.
+    """
+
+    permission_classes = [DispositivoActivoPermission]
+    throttle_scope = "movil_sync"
+
+    def _get_cobro(self, request, uuid_local):
+        role_name = getattr(getattr(request.user, "rol", None), "role_name", "") or ""
+        es_supervisor = getattr(request.user, "is_superuser", False) or role_name in ROLES_SUPERVISOR_MOVIL
+        qs = GestionCobro.objects.select_related(
+            "cobrador", "cliente", "credito", "cuota", "sucursal"
+        ).prefetch_related("documentos", "documentos__documento_actividad")
+        if es_supervisor:
+            return get_object_or_404(qs, uuid_origen_movil=uuid_local)
+        return get_object_or_404(qs, uuid_origen_movil=uuid_local, cobrador=request.user)
+
+    def get(self, request, uuid_local):
+        cobro = self._get_cobro(request, uuid_local)
+        return Response(GestionCobroSerializer(cobro).data, status=status.HTTP_200_OK)
+
+    def delete(self, request, uuid_local):
+        cached = buscar_respuesta_idempotente(request)
+        if cached is not None:
+            return cached
+
+        cobro = self._get_cobro(request, uuid_local)
+        tiene_validada = cobro.documentos.filter(
+            Q(estado_validacion=DocumentoNotificacionCliente.VAL_VALIDADA)
+            | Q(pago_vinculado__isnull=False)
+        ).exists()
+
+        if cobro.estado_conversion == GestionCobro.CONV_CONVERTIDO or tiene_validada:
+            return Response(
+                {
+                    "code": "cobro_ya_convertido",
+                    "detail": "No se puede eliminar un cobro que ya fue validado o convertido a pago.",
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        cobrador = cobro.cobrador
+        fecha_local = timezone.localtime(cobro.creado_local_at).date()
+        info_log = {
+            "cobro_id": cobro.id,
+            "uuid_origen_movil": str(cobro.uuid_origen_movil),
+            "cliente_id": cobro.cliente_id,
+            "credito_id": cobro.credito_id,
+            "cuota_id": cobro.cuota_id,
+            "monto_centavos": cobro.monto_centavos,
+            "metodo_pago": cobro.metodo_pago,
+            "estado_conversion": cobro.estado_conversion,
+        }
+
+        with transaction.atomic():
+            # Limpiar documentos pendientes en el módulo de notificaciones al cliente si aún no están aprobados
+            for doc in list(cobro.documentos.select_related("documento_actividad").all()):
+                doc_act = doc.documento_actividad
+                if doc_act is not None and doc_act.status is not True:
+                    doc_act.delete()
+
+            cobro.delete()
+            cierre = recalcular_cierre_caja(cobrador, fecha=fecha_local)
+            payload = {
+                "eliminado": True,
+                "uuid_origen_movil": info_log["uuid_origen_movil"],
+                "cierre_caja": CierreCajaSerializer(cierre).data,
+                "detail": "Cobro eliminado correctamente y cierre de caja actualizado.",
+            }
+            guardar_respuesta_idempotente(request, status.HTTP_200_OK, payload)
+
+        try:
+            log_user_action(
+                user=request.user,
+                action="COBRO_MOVIL_ELIMINADO",
+                details=(
+                    f"Se eliminó el cobro móvil #{info_log['cobro_id']} "
+                    f"(UUID {info_log['uuid_origen_movil']})."
+                ),
+                request=request,
+                category_name="Pagos",
+                metadata=info_log,
+            )
+        except Exception:
+            pass
+
+        return Response(payload, status=status.HTTP_200_OK)
 
 
 class MarcarDepositoAPIView(APIView):

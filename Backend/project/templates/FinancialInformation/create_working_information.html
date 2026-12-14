@@ -192,15 +192,48 @@
               <span class="field__error" data-error-for="zona"></span>
             </div>
 
+            <div class="field field--wide maps-box">
+              <div class="maps-box__header">
+                <label for="direccion_url">URL de Google Maps</label>
+                <span id="badgeMapsCoords" class="maps-box__badge" hidden>
+                  Coordenadas detectadas automáticamente
+                </span>
+              </div>
+
+              <div class="maps-box__input-row">
+                <input
+                  type="url"
+                  id="direccion_url"
+                  name="direccion_url"
+                  placeholder="https://maps.app.goo.gl/... o https://www.google.com/maps/..."
+                >
+                <a
+                  href="#"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  id="btnAbrirGoogleMaps"
+                  class="btn btn--ghost maps-box__open is-disabled"
+                  aria-disabled="true"
+                >
+                  Abrir en Maps
+                </a>
+              </div>
+
+              <small class="field__hint">
+                Pega el enlace compartido desde Google Maps. Si el enlace contiene coordenadas, latitud y longitud se completarán automáticamente.
+              </small>
+              <span class="field__error" data-error-for="direccion_url"></span>
+            </div>
+
             <div class="field">
               <label for="latitud">Latitud</label>
-              <input type="text" id="latitud" name="latitud"  required>
+              <input type="text" id="latitud" name="latitud" placeholder="Ej. 15.469400 (opcional si pegaste el enlace)">
               <span class="field__error" data-error-for="latitud"></span>
             </div>
 
             <div class="field">
               <label for="longitud">Longitud</label>
-              <input type="text" id="longitud" name="longitud" required>
+              <input type="text" id="longitud" name="longitud" placeholder="Ej. -90.371100 (opcional si pegaste el enlace)">
               <span class="field__error" data-error-for="longitud"></span>
             </div>
 

@@ -138,19 +138,29 @@
                     </td>
                     <td class="text-end">
                         {% if c.estado_conversion != 'CONVERTIDO' %}
-                        <button
-                            type="button"
-                            class="mv-btn mv-btn-primary"
-                            onclick="abrirModalReclasificar(
-                                '{% url 'movil_web:cobro_reclasificar' c.id %}',
-                                '{{ c.id }}',
-                                '{{ c.cliente.get_full_name|escapejs }}',
-                                'Q {{ c.monto_fmt|escapejs }}',
-                                '{{ c.ultima_boleta.numero_referencia|default:''|escapejs }}'
-                            )"
-                        >
-                            <i class="bi bi-file-earmark-check"></i> Comprobante / Validar
-                        </button>
+                        <div class="d-inline-flex gap-1">
+                            <button
+                                type="button"
+                                class="mv-btn mv-btn-primary"
+                                onclick="abrirModalReclasificar(
+                                    '{% url 'movil_web:cobro_reclasificar' c.id %}',
+                                    '{{ c.id }}',
+                                    '{{ c.cliente.get_full_name|escapejs }}',
+                                    'Q {{ c.monto_fmt|escapejs }}',
+                                    '{{ c.ultima_boleta.numero_referencia|default:''|escapejs }}'
+                                )"
+                            >
+                                <i class="bi bi-file-earmark-check"></i> Comprobante / Validar
+                            </button>
+                            <button
+                                type="button"
+                                class="mv-btn mv-btn-danger-outline"
+                                title="Eliminar cobro no convertido"
+                                onclick="eliminarCobroMovil('{% url 'movil_web:cobro_eliminar' c.id %}', '{{ c.id }}', '{{ c.cliente.get_full_name|escapejs }}', 'Q {{ c.monto_fmt|escapejs }}')"
+                            >
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </div>
                         {% else %}
                         <span class="small text-muted">Conciliado</span>
                         {% endif %}
@@ -291,5 +301,44 @@ document.getElementById("formReclasificarCobro").addEventListener("submit", asyn
         btn.disabled = false;
     }
 });
+
+async function eliminarCobroMovil(url, cobroId, cliente, monto) {
+    if (typeof Swal !== "undefined") {
+        const res = await Swal.fire({
+            icon: "warning",
+            title: "¿Eliminar cobro #" + cobroId + "?",
+            html: "Cliente: <strong>" + cliente + "</strong> · <strong>" + monto + "</strong>.<br>Se eliminará el registro y se recalculará el cierre de caja.",
+            showCancelButton: true,
+            confirmButtonText: "Sí, eliminar",
+            cancelButtonText: "Cancelar",
+            confirmButtonColor: "#A4161A"
+        });
+        if (!res.isConfirmed) return;
+    } else if (!confirm("¿Eliminar cobro #" + cobroId + " por " + monto + "?")) {
+        return;
+    }
+
+    const csrfInput = document.querySelector('#formReclasificarCobro input[name="csrfmiddlewaretoken"]');
+    const resp = await fetch(url, {
+        method: "POST",
+        headers: {
+            "X-Requested-With": "XMLHttpRequest",
+            "X-CSRFToken": csrfInput ? csrfInput.value : ""
+        }
+    });
+    const data = await resp.json().catch(() => ({ ok: false, error: "Error inesperado." }));
+    if (!resp.ok || !data.ok) {
+        if (typeof Swal !== "undefined") {
+            Swal.fire({ icon: "error", title: "Error", text: data.error || "No se pudo eliminar.", confirmButtonColor: "#A4161A" });
+        } else {
+            alert(data.error || "No se pudo eliminar.");
+        }
+        return;
+    }
+    if (typeof Swal !== "undefined") {
+        await Swal.fire({ icon: "success", title: "Eliminado", text: data.message, confirmButtonColor: "#047857" });
+    }
+    window.location.reload();
+}
 </script>
 {% endblock %}
