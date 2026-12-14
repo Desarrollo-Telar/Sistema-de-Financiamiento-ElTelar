@@ -280,6 +280,7 @@ def panel_cobros_movil(request):
         c.monto_fmt = _centavos_a_fmt(c.monto_centavos)
         docs = list(c.documentos.all())
         c.ultima_boleta = docs[0] if docs else None
+        c.ultima_boleta_img = c.ultima_boleta.get_url_imagen() if c.ultima_boleta else None
 
     context = {
         "title": "App Móvil · Cobros en Campo",

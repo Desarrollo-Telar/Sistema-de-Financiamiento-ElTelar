@@ -445,12 +445,34 @@ class DocumentoNotificacionCliente(models.Model):
         ordering = ["-creado_en"]
 
     def get_url_imagen(self) -> str | None:
-        if not self.imagen:
+        if not self.imagen or not self.imagen.name:
             return None
+
+        storage_backend = getattr(settings, "DEFAULT_FILE_STORAGE", "")
+        if "s3" in str(storage_backend).lower():
+            try:
+                from datetime import timedelta
+                from project.database_store import minio_client
+
+                bucket = getattr(settings, "AWS_STORAGE_BUCKET_NAME", "asiatrip") or "asiatrip"
+                return minio_client.presigned_get_object(
+                    bucket_name=bucket,
+                    object_name=self.imagen.name,
+                    expires=timedelta(hours=1),
+                )
+            except Exception:
+                pass
+
         try:
-            return self.imagen.url
+            url = self.imagen.url
+            if url.startswith("https://https://"):
+                url = url.replace("https://https://", "https://", 1)
+            elif url.startswith("http://https://"):
+                url = url.replace("http://https://", "https://", 1)
+            return url
         except Exception:
-            return None
+            media_url = getattr(settings, "MEDIA_URL", "/media/")
+            return f"{media_url}{self.imagen.name}"
 
     def __str__(self):
         return f"Boleta #{self.id} · Ref {self.numero_referencia} ({self.estado_validacion})"

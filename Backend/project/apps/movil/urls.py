@@ -3,6 +3,8 @@ from django.urls import path
 from .views import (
     CarteraMovilAPIView,
     CierreCajaHoyAPIView,
+    CobranzaMovilDetailUpdateAPIView,
+    CobranzaMovilListCreateAPIView,
     DispositivosListAPIView,
     DocumentoBoletaListCreateAPIView,
     GestionCobroListCreateAPIView,
@@ -62,6 +64,10 @@ urlpatterns = [
     path("movil/ubicacion/", RegistrarUbicacionMovilAPIView.as_view(), name="ubicacion_registrar"),
     path("movil/ubicaciones/activas/", UbicacionesActivasAPIView.as_view(), name="ubicaciones_activas"),
     path("movil/ubicaciones/ruta/<int:cobrador_id>/", RutaCobradorAPIView.as_view(), name="ubicacion_ruta"),
+
+    # Gestión de cobranza en campo (promesas de pago, visitas sin pago, seguimiento)
+    path("movil/cobranzas/", CobranzaMovilListCreateAPIView.as_view(), name="cobranzas_list_create"),
+    path("movil/cobranzas/<int:pk>/", CobranzaMovilDetailUpdateAPIView.as_view(), name="cobranzas_detail_update"),
 
     # Reporte y consulta de logs de fallos de la app móvil
     path("movil/logs/", RegistrarLogMovilAPIView.as_view(), name="logs_movil"),

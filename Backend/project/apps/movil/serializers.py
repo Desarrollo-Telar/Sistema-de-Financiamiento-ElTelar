@@ -2,7 +2,7 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
-from apps.customers.models import Customer
+from apps.customers.models import Cobranza, CreditCounselor, Customer
 from apps.financings.models import Credit, PaymentPlan
 from apps.users.models import User
 from .models import (
@@ -555,3 +555,266 @@ class LogFalloMovilInputSerializer(serializers.Serializer):
             ctx.update(attrs["context"])
         attrs["context_final"] = ctx
         return attrs
+
+
+OPCIONES_TIPO_COBRANZA_MOVIL = [
+    ("preventiva", "Preventiva"),
+    ("normal", "Normal"),
+    ("judicial", "Judicial"),
+]
+
+OPCIONES_TIPO_GESTION_MOVIL = [
+    ("visita", "Visita presencial"),
+    ("llamada", "Llamada"),
+    ("whatsapp", "WhatsApp"),
+    ("correo", "Correo electrónico"),
+]
+
+OPCIONES_RESULTADO_COBRANZA_MOVIL = [
+    ("Promesa de pago", "Promesa de pago"),
+    ("Reprogramación de fecha", "Reprogramación de fecha"),
+    ("No localizable", "No localizable"),
+    ("Negativa de pago", "Negativa de pago"),
+    ("Traslado a Cobro Jurídico", "Traslado a Cobro Jurídico"),
+    ("Mensaje 1 Enviado", "Mensaje 1 Enviado"),
+]
+
+OPCIONES_ESTADO_COBRANZA_MOVIL = [
+    ("PENDIENTE", "Pendiente"),
+    ("INCUMPLIDO", "Incumplido"),
+    ("COMPLETADO", "Completado"),
+]
+
+RESULTADOS_REQUIEREN_FECHA_PROMESA = {
+    "Promesa de pago",
+    "Reprogramación de fecha",
+}
+
+CATALOGOS_COBRANZA_MOVIL = {
+    "tipo_cobranza": [{"value": k, "label": v} for k, v in OPCIONES_TIPO_COBRANZA_MOVIL],
+    "tipo_gestion": [{"value": k, "label": v} for k, v in OPCIONES_TIPO_GESTION_MOVIL],
+    "resultado": [{"value": k, "label": v} for k, v in OPCIONES_RESULTADO_COBRANZA_MOVIL],
+    "estado_cobranza": [{"value": k, "label": v} for k, v in OPCIONES_ESTADO_COBRANZA_MOVIL],
+}
+
+
+class CobranzaMovilSerializer(serializers.ModelSerializer):
+    credito_id = serializers.IntegerField(source="credito.id", read_only=True)
+    codigo_credito = serializers.SerializerMethodField()
+    cliente_id = serializers.SerializerMethodField()
+    cliente_nombre = serializers.SerializerMethodField()
+    cuota_id = serializers.IntegerField(source="cuota.id", read_only=True)
+    numero_cuota = serializers.SerializerMethodField()
+    asesor_nombre = serializers.SerializerMethodField()
+    dias_restantes = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Cobranza
+        fields = [
+            "id",
+            "codigo_gestion",
+            "credito_id",
+            "codigo_credito",
+            "cliente_id",
+            "cliente_nombre",
+            "cuota_id",
+            "numero_cuota",
+            "asesor_credito",
+            "asesor_nombre",
+            "tipo_cobranza",
+            "tipo_gestion",
+            "resultado",
+            "estado_cobranza",
+            "monto_pendiente",
+            "interes_pendiente",
+            "mora_pendiente",
+            "fecha_limite_cuota",
+            "fecha_gestion",
+            "fecha_promesa_pago",
+            "fecha_seguimiento",
+            "telefono_contacto",
+            "observaciones",
+            "count",
+            "dias_restantes",
+            "fecha_registro",
+            "fecha_actualizacion",
+        ]
+
+    def get_codigo_credito(self, obj):
+        return obj.credito.codigo_credito if obj.credito_id else None
+
+    def get_cliente_id(self, obj):
+        return obj.credito.customer_id_id if obj.credito_id else None
+
+    def get_cliente_nombre(self, obj):
+        if obj.credito_id and obj.credito.customer_id_id:
+            return obj.credito.customer_id.get_full_name()
+        return ""
+
+    def get_numero_cuota(self, obj):
+        return obj.cuota.mes if obj.cuota_id else None
+
+    def get_asesor_nombre(self, obj):
+        if not obj.asesor_credito_id:
+            return None
+        return f"{obj.asesor_credito.nombre or ''} {obj.asesor_credito.apellido or ''}".strip()
+
+    def get_dias_restantes(self, obj):
+        try:
+            return obj.calcular_dias()
+        except Exception:
+            return None
+
+
+class CobranzaMovilCreateSerializer(serializers.Serializer):
+    """
+    Serializer móvil offline-first para registrar una gestión de cobranza
+    (`apps.customers.models.Cobranza`) cuando el cliente no realiza pago en la visita.
+    Autocompleta cuota vigente, saldos, fecha límite, teléfono y asesor si no se envían.
+    """
+
+    credito_id = serializers.IntegerField(required=False, allow_null=True)
+    cuota_id = serializers.IntegerField(required=False, allow_null=True)
+    tipo_cobranza = serializers.ChoiceField(
+        choices=OPCIONES_TIPO_COBRANZA_MOVIL,
+        required=False,
+        allow_blank=True,
+    )
+    tipo_gestion = serializers.ChoiceField(
+        choices=OPCIONES_TIPO_GESTION_MOVIL,
+        required=False,
+        default="visita",
+    )
+    resultado = serializers.ChoiceField(
+        choices=OPCIONES_RESULTADO_COBRANZA_MOVIL,
+        required=False,
+        default="Promesa de pago",
+    )
+    estado_cobranza = serializers.ChoiceField(
+        choices=OPCIONES_ESTADO_COBRANZA_MOVIL,
+        required=False,
+        default="PENDIENTE",
+    )
+    fecha_gestion = serializers.DateTimeField(required=False, allow_null=True)
+    fecha_promesa_pago = serializers.DateField(required=False, allow_null=True)
+    fecha_seguimiento = serializers.DateTimeField(required=False, allow_null=True)
+    telefono_contacto = serializers.CharField(required=False, allow_blank=True, default="", max_length=75)
+    observaciones = serializers.CharField(required=False, allow_blank=True, default="")
+    monto_pendiente = serializers.DecimalField(max_digits=10, decimal_places=2, required=False, allow_null=True)
+    interes_pendiente = serializers.DecimalField(max_digits=10, decimal_places=2, required=False, allow_null=True)
+    mora_pendiente = serializers.DecimalField(max_digits=10, decimal_places=2, required=False, allow_null=True)
+    actualizar_existente = serializers.BooleanField(required=False, default=True)
+    latitud = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=7,
+        required=False,
+        allow_null=True,
+        min_value=Decimal("-90"),
+        max_value=Decimal("90"),
+    )
+    longitud = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=7,
+        required=False,
+        allow_null=True,
+        min_value=Decimal("-180"),
+        max_value=Decimal("180"),
+    )
+
+    def validate(self, attrs):
+        from django.utils import timezone
+        from apps.movil.views.cobros import determinar_cuota_vigente_de_lista
+
+        credito = None
+        if attrs.get("credito_id"):
+            credito = Credit.objects.select_related("customer_id", "asesor_de_credito").filter(
+                id=attrs["credito_id"]
+            ).first()
+            if credito is None:
+                raise serializers.ValidationError({"credito_id": "El crédito indicado no existe."})
+
+        cuota = None
+        if attrs.get("cuota_id"):
+            cuota = PaymentPlan.objects.select_related("credit_id", "credit_id__customer_id").filter(
+                id=attrs["cuota_id"]
+            ).first()
+            if cuota is None:
+                raise serializers.ValidationError({"cuota_id": "La cuota indicada no existe."})
+            if credito is None and cuota.credit_id_id:
+                credito = cuota.credit_id
+        elif credito is not None:
+            cuotas_cred = list(
+                PaymentPlan.objects.filter(credit_id=credito, status=False).order_by("mes", "due_date", "id")
+            )
+            cuota = determinar_cuota_vigente_de_lista(
+                cuotas_cred, timezone.localtime(timezone.now()).date()
+            )
+            if cuota is None:
+                cuota = PaymentPlan.objects.filter(credit_id=credito).order_by("-id").first()
+            if cuota is None:
+                raise serializers.ValidationError(
+                    {"cuota_id": "El crédito indicado no tiene cuotas registradas para gestionar cobranza."}
+                )
+        else:
+            raise serializers.ValidationError(
+                {"credito_id": "Debe indicar credito_id o cuota_id para registrar la gestión de cobranza."}
+            )
+
+        if credito and cuota.credit_id_id and cuota.credit_id_id != credito.id:
+            raise serializers.ValidationError({"cuota_id": "La cuota no pertenece al crédito indicado."})
+
+        resultado = attrs.get("resultado") or "Promesa de pago"
+        fecha_promesa = attrs.get("fecha_promesa_pago")
+        fecha_seg = attrs.get("fecha_seguimiento")
+
+        if resultado in RESULTADOS_REQUIEREN_FECHA_PROMESA and not fecha_promesa and not fecha_seg:
+            raise serializers.ValidationError(
+                {
+                    "fecha_promesa_pago": (
+                        f"Debe indicar la fecha promesa de pago o seguimiento cuando el resultado es '{resultado}'."
+                    )
+                }
+            )
+
+        # Sugerencia automática de tipo_cobranza si no se envió
+        if not attrs.get("tipo_cobranza"):
+            if getattr(credito, "estado_judicial", False):
+                attrs["tipo_cobranza"] = "judicial"
+            elif getattr(cuota, "cuota_vencida", False):
+                attrs["tipo_cobranza"] = "normal"
+            else:
+                attrs["tipo_cobranza"] = "preventiva"
+
+        attrs["credito_obj"] = credito
+        attrs["cuota_obj"] = cuota
+        return attrs
+
+
+class CobranzaMovilUpdateSerializer(serializers.Serializer):
+    """Actualización / seguimiento desde móvil sobre una `Cobranza` existente."""
+
+    tipo_cobranza = serializers.ChoiceField(choices=OPCIONES_TIPO_COBRANZA_MOVIL, required=False)
+    tipo_gestion = serializers.ChoiceField(choices=OPCIONES_TIPO_GESTION_MOVIL, required=False)
+    resultado = serializers.ChoiceField(choices=OPCIONES_RESULTADO_COBRANZA_MOVIL, required=False)
+    estado_cobranza = serializers.ChoiceField(choices=OPCIONES_ESTADO_COBRANZA_MOVIL, required=False)
+    fecha_gestion = serializers.DateTimeField(required=False, allow_null=True)
+    fecha_promesa_pago = serializers.DateField(required=False, allow_null=True)
+    fecha_seguimiento = serializers.DateTimeField(required=False, allow_null=True)
+    telefono_contacto = serializers.CharField(required=False, allow_blank=True, max_length=75)
+    observaciones = serializers.CharField(required=False, allow_blank=True)
+    latitud = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=7,
+        required=False,
+        allow_null=True,
+        min_value=Decimal("-90"),
+        max_value=Decimal("90"),
+    )
+    longitud = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=7,
+        required=False,
+        allow_null=True,
+        min_value=Decimal("-180"),
+        max_value=Decimal("180"),
+    )

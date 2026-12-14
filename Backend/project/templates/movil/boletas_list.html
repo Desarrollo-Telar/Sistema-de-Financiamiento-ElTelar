@@ -110,13 +110,22 @@
                     </td>
                     <td>
                         {% if b.url_img %}
-                        <button
-                            type="button"
-                            class="mv-btn"
-                            onclick="verFotoBoleta('{{ b.url_img|escapejs }}', '{{ b.numero_referencia|escapejs }}')"
-                        >
-                            <i class="bi bi-image"></i> Ver foto
-                        </button>
+                        <div class="d-inline-flex align-items-center gap-2">
+                            <a href="{{ b.url_img }}" target="_blank" rel="noopener noreferrer" title="Abrir imagen original">
+                                <img
+                                    src="{{ b.url_img }}"
+                                    alt="Boleta {{ b.numero_referencia }}"
+                                    style="width: 44px; height: 44px; object-fit: cover; border-radius: 8px; border: 1px solid var(--mv-border);"
+                                >
+                            </a>
+                            <button
+                                type="button"
+                                class="mv-btn"
+                                onclick="verFotoBoleta('{{ b.url_img|escapejs }}', '{{ b.numero_referencia|escapejs }}')"
+                            >
+                                <i class="bi bi-zoom-in"></i> Ver foto
+                            </button>
+                        </div>
                         {% else %}
                         <span class="small text-muted">Pendiente de subir</span>
                         {% endif %}
@@ -174,6 +183,27 @@
 </div>
 
 <input type="hidden" id="mv_csrf_token" value="{{ csrf_token }}">
+
+<!-- Modal Visor de Foto de Boleta -->
+<div class="modal fade" id="modalVerFotoBoleta" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content" style="border-radius: 14px; border: 1px solid var(--mv-border);">
+            <div class="modal-header" style="background: #FFFFFF; border-bottom: 1px solid var(--mv-border);">
+                <h5 class="modal-title fw-bold mb-0" id="mvFotoModalTitulo" style="color: var(--mv-ink);">Boleta</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body text-center" style="background: var(--mv-subtle);">
+                <img id="mvFotoModalImg" src="" alt="Foto de boleta" style="max-width: 100%; max-height: 70vh; border-radius: 10px; border: 1px solid var(--mv-border); background: #FFFFFF;">
+            </div>
+            <div class="modal-footer" style="border-top: 1px solid var(--mv-border);">
+                <a id="mvFotoModalLink" href="#" target="_blank" rel="noopener noreferrer" class="mv-btn">
+                    <i class="bi bi-box-arrow-up-right"></i> Abrir imagen original
+                </a>
+                <button type="button" class="mv-btn mv-btn-primary" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block js %}
@@ -184,19 +214,15 @@ function getCsrfToken() {
 }
 
 function verFotoBoleta(url, ref) {
-    if (typeof Swal !== "undefined") {
-        Swal.fire({
-            title: "Boleta Ref. " + ref,
-            imageUrl: url,
-            imageAlt: "Foto de boleta " + ref,
-            confirmButtonText: "Cerrar",
-            confirmButtonColor: "#0B090A",
-            footer: '<a href="' + url + '" target="_blank" rel="noopener noreferrer">Abrir imagen original en nueva pestaña</a>',
-            width: 640
-        });
-    } else {
-        window.open(url, "_blank", "noopener,noreferrer");
+    const modalEl = document.getElementById("modalVerFotoBoleta");
+    if (modalEl && typeof bootstrap !== "undefined" && bootstrap.Modal) {
+        document.getElementById("mvFotoModalTitulo").textContent = "Boleta Ref. " + ref;
+        document.getElementById("mvFotoModalImg").src = url;
+        document.getElementById("mvFotoModalLink").href = url;
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        return;
     }
+    window.open(url, "_blank", "noopener,noreferrer");
 }
 
 async function enviarAccionBoleta(url, formData) {

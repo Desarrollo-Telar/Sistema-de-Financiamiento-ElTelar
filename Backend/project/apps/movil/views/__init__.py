@@ -8,6 +8,10 @@ from .auth import (
     RestablecerPinDispositivoAPIView,
     RevocarDispositivoAPIView,
 )
+from .cobranzas import (
+    CobranzaMovilDetailUpdateAPIView,
+    CobranzaMovilListCreateAPIView,
+)
 from .cobros import (
     CarteraMovilAPIView,
     CierreCajaHoyAPIView,
@@ -37,6 +41,8 @@ __all__ = [
     "RevocarDispositivoAPIView",
     "RestablecerPinDispositivoAPIView",
     "CarteraMovilAPIView",
+    "CobranzaMovilListCreateAPIView",
+    "CobranzaMovilDetailUpdateAPIView",
     "GestionCobroListCreateAPIView",
     "MarcarDepositoAPIView",
     "ReclasificarCobroAPIView",

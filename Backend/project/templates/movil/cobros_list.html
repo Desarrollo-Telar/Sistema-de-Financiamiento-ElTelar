@@ -114,8 +114,13 @@
                                 {% endif %}
                             </div>
                             {% if c.ultima_boleta.documento_actividad_id %}
-                            <a href="{% url 'actividades:detalle_boleta_cliente' c.ultima_boleta.documento_actividad_id %}" class="small text-decoration-none" style="color: var(--mv-red);">
+                            <a href="{% url 'actividades:detalle_boleta_cliente' c.ultima_boleta.documento_actividad_id %}" class="small text-decoration-none me-2" style="color: var(--mv-red);">
                                 <i class="bi bi-bell"></i> Notificación #{{ c.ultima_boleta.documento_actividad_id }}
+                            </a>
+                            {% endif %}
+                            {% if c.ultima_boleta_img %}
+                            <a href="{{ c.ultima_boleta_img }}" target="_blank" rel="noopener noreferrer" class="small text-decoration-none">
+                                <i class="bi bi-image"></i> Ver foto
                             </a>
                             {% endif %}
                         {% else %}

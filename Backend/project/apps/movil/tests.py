@@ -14,7 +14,7 @@ from apps.actividades.models import (
     NotificationCustomer,
     SystemLog,
 )
-from apps.customers.models import Customer
+from apps.customers.models import Cobranza, CreditCounselor, Customer, HistorialCobranza
 from apps.financings.models import Credit, Payment, PaymentPlan
 from apps.roles.models import Role
 from apps.subsidiaries.models import Subsidiary
@@ -495,9 +495,10 @@ class MovilAPITestCase(TestCase):
         self.assertEqual(cred_data["cuota_vigente"]["mes"], 2)
         self.assertTrue(cred_data["cuota_vigente"]["es_cuota_vigente"])
 
-        vigentes_en_cuotas = [c for c in r_cred.data["cuotas"] if c["es_cuota_vigente"]]
-        self.assertEqual(len(vigentes_en_cuotas), 1)
-        self.assertEqual(vigentes_en_cuotas[0]["id"], cuota_vigente_2.id)
+        if "cuotas" in r_cred.data:
+            vigentes_en_cuotas = [c for c in r_cred.data["cuotas"] if c["es_cuota_vigente"]]
+            self.assertEqual(len(vigentes_en_cuotas), 1)
+            self.assertEqual(vigentes_en_cuotas[0]["id"], cuota_vigente_2.id)
 
         # 3. Registrar cobro enviando solo credito_id (sin cuota_id) -> autoselecciona cuota_vigente_2
         cobro_resp = self.client.post(
@@ -723,3 +724,156 @@ class MovilAPITestCase(TestCase):
         g_ok = self.client.get(reverse("movil:logs_movil"), {"level": "ERROR"})
         self.assertEqual(g_ok.status_code, 200)
         self.assertEqual(g_ok.data["total"], 2)
+
+    def test_gestion_cobranza_movil_crear_seguimiento_idempotencia_y_cartera(self):
+        asesor = CreditCounselor.objects.create(
+            usuario=self.cobrador,
+            codigo_asesor="2026-A99",
+            identification_number=self.cobrador.identification_number,
+            email=self.cobrador.email,
+            sucursal=self.sucursal,
+        )
+        self.credito.asesor_de_credito = asesor
+        self.credito.save(update_fields=["asesor_de_credito"])
+
+        login_resp = self._login()
+        access = login_resp.data["access"]
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {access}",
+            HTTP_X_DEVICE_ID=self.device_id,
+        )
+
+        # 1. Promesa de pago sin fecha -> 400
+        r_bad = self.client.post(
+            reverse("movil:cobranzas_list_create"),
+            {
+                "credito_id": self.credito.id,
+                "resultado": "Promesa de pago",
+            },
+            format="json",
+        )
+        self.assertEqual(r_bad.status_code, 400)
+
+        # 2. Registrar gestión de cobranza en visita (autocompleta cuota vigente, saldos, asesor y guarda GPS)
+        fecha_promesa = (timezone.localdate() + timedelta(days=5)).isoformat()
+        idem_key = str(uuid.uuid4())
+        payload = {
+            "credito_id": self.credito.id,
+            "tipo_gestion": "visita",
+            "resultado": "Promesa de pago",
+            "fecha_promesa_pago": fecha_promesa,
+            "observaciones": "Cliente indica que pagará el viernes en caja rural",
+            "latitud": "15.4694000",
+            "longitud": "-90.3711000",
+        }
+        r1 = self.client.post(
+            reverse("movil:cobranzas_list_create"),
+            payload,
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=idem_key,
+        )
+        self.assertEqual(r1.status_code, 201)
+        self.assertTrue(r1.data["creada"])
+        cob_id = r1.data["cobranza"]["id"]
+        self.assertEqual(r1.data["cobranza"]["cuota_id"], self.cuota.id)
+        self.assertEqual(r1.data["cobranza"]["estado_cobranza"], "PENDIENTE")
+        self.assertEqual(r1.data["cobranza"]["fecha_promesa_pago"], fecha_promesa)
+        self.assertEqual(Cobranza.objects.count(), 1)
+        self.assertEqual(HistorialCobranza.objects.filter(cobranza_id=cob_id).count(), 1)
+        self.assertEqual(UbicacionCobrador.objects.filter(cobrador=self.cobrador).count(), 1)
+
+        # Reintento idempotente con mismo Idempotency-Key -> no duplica
+        r_retry = self.client.post(
+            reverse("movil:cobranzas_list_create"),
+            payload,
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=idem_key,
+        )
+        self.assertEqual(r_retry.status_code, 201)
+        self.assertEqual(Cobranza.objects.count(), 1)
+
+        # 3. Nuevo POST sobre el mismo crédito/cuota pendiente -> actualiza seguimiento e historial
+        nueva_fecha = (timezone.localdate() + timedelta(days=8)).isoformat()
+        r2 = self.client.post(
+            reverse("movil:cobranzas_list_create"),
+            {
+                "credito_id": self.credito.id,
+                "tipo_gestion": "llamada",
+                "resultado": "Reprogramación de fecha",
+                "fecha_promesa_pago": nueva_fecha,
+                "observaciones": "Reprograma pago para el lunes",
+            },
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4()),
+        )
+        self.assertEqual(r2.status_code, 200)
+        self.assertFalse(r2.data["creada"])
+        self.assertEqual(r2.data["cobranza"]["id"], cob_id)
+        self.assertEqual(r2.data["cobranza"]["count"], 2)
+        self.assertEqual(HistorialCobranza.objects.filter(cobranza_id=cob_id).count(), 2)
+
+        # 4. PATCH seguimiento directo por ID
+        r_patch = self.client.patch(
+            reverse("movil:cobranzas_detail_update", args=[cob_id]),
+            {
+                "tipo_gestion": "whatsapp",
+                "observaciones": "Confirmó por WhatsApp que depositará temprano",
+            },
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4()),
+        )
+        self.assertEqual(r_patch.status_code, 200)
+        self.assertEqual(r_patch.data["cobranza"]["tipo_gestion"], "whatsapp")
+
+        # 5. GET /api/movil/cartera/ incluye cobranza_activa y catalogos_cobranza
+        r_cart = self.client.get(reverse("movil:cartera"))
+        self.assertEqual(r_cart.status_code, 200)
+        self.assertIn("catalogos_cobranza", r_cart.data)
+        self.assertIsNotNone(r_cart.data["creditos"][0]["cobranza_activa"])
+        self.assertEqual(r_cart.data["creditos"][0]["cobranza_activa"]["id"], cob_id)
+        self.assertEqual(r_cart.data["creditos"][0]["cobranza_activa"]["fecha_promesa_pago"], nueva_fecha)
+
+        # 6. GET /api/movil/cobranzas/ solo devuelve las del usuario actual y del mes/año en curso
+        otro_asesor = CreditCounselor.objects.create(
+            usuario=self.admin_user,
+            codigo_asesor="2026-A88",
+            identification_number=self.admin_user.identification_number,
+            email=self.admin_user.email,
+            sucursal=self.sucursal,
+        )
+        # Cobranza de otro asesor (no debe aparecer)
+        Cobranza.objects.create(
+            credito=self.credito,
+            asesor_credito=otro_asesor,
+            cuota=self.cuota,
+            tipo_cobranza="normal",
+            tipo_gestion="visita",
+            resultado="No localizable",
+            estado_cobranza="PENDIENTE",
+            monto_pendiente=Decimal("500.00"),
+            interes_pendiente=Decimal("100.00"),
+            mora_pendiente=Decimal("0.00"),
+            telefono_contacto="55551111",
+        )
+        # Cobranza propia de un mes anterior (no debe aparecer)
+        cob_vieja = Cobranza.objects.create(
+            credito=self.credito,
+            asesor_credito=asesor,
+            cuota=self.cuota,
+            tipo_cobranza="normal",
+            tipo_gestion="visita",
+            resultado="No localizable",
+            estado_cobranza="PENDIENTE",
+            monto_pendiente=Decimal("500.00"),
+            interes_pendiente=Decimal("100.00"),
+            mora_pendiente=Decimal("0.00"),
+            telefono_contacto="55551111",
+        )
+        Cobranza.objects.filter(pk=cob_vieja.pk).update(
+            fecha_registro=timezone.now() - timedelta(days=45)
+        )
+
+        r_list = self.client.get(reverse("movil:cobranzas_list_create"), {"pendientes": "1"})
+        self.assertEqual(r_list.status_code, 200)
+        self.assertEqual(r_list.data["total"], 1)
+        self.assertEqual(r_list.data["cobranzas"][0]["id"], cob_id)

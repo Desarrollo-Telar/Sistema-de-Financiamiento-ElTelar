@@ -129,10 +129,25 @@
                 <i class="fas fa-file-download me-2"></i>
                 Documento Adjunto
             </h5>
-            <a href="{{object.get_document}}" class="document-link">
-                <i class="fas fa-file-pdf"></i>
-                Descargar REF-{{object.cuota}}.pdf
-            </a>
+            {% if object.get_document %}
+                {% if object.es_imagen %}
+                <div class="mb-3">
+                    <a href="{{ object.get_document }}" target="_blank" rel="noopener noreferrer">
+                        <img
+                            src="{{ object.get_document }}"
+                            alt="Boleta {{ object.numero_referencia }}"
+                            style="max-width: 100%; max-height: 460px; border-radius: 10px; border: 1px solid #e2e8f0; object-fit: contain;"
+                        >
+                    </a>
+                </div>
+                {% endif %}
+                <a href="{{ object.get_document }}" target="_blank" rel="noopener noreferrer" class="document-link">
+                    <i class="fas {% if object.es_imagen %}fa-image{% else %}fa-file-pdf{% endif %}"></i>
+                    {% if object.es_imagen %}Abrir imagen original (Ref. {{ object.numero_referencia }}){% else %}Descargar REF-{{ object.cuota }}.pdf{% endif %}
+                </a>
+            {% else %}
+                <p class="text-muted mb-0">Sin archivo adjunto (validación manual o pendiente de carga de imagen).</p>
+            {% endif %}
         </div>
 
         <!-- Acciones -->

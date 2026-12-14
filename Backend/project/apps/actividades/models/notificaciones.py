@@ -80,15 +80,23 @@ class DocumentoNotificacionCliente(models.Model):
         return self.created_at
     
     def get_document(self):
+        if not self.document or not self.document.name:
+            return None
         try:
             return minio_client.presigned_get_object(
                 bucket_name='asiatrip',
                 object_name=self.document.name,  # ejemplo: documents/archivo.pdf
                 expires=timedelta(minutes=30)
-
             )
         except Exception as e:
-            return '{}{}'.format(MEDIA_URL,self.document)
+            return '{}{}'.format(MEDIA_URL, self.document)
+
+    @property
+    def es_imagen(self):
+        if not self.document or not self.document.name:
+            return False
+        nombre = self.document.name.lower()
+        return nombre.endswith(('.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp'))
         
     class Meta:
         ordering = ['-created_at']

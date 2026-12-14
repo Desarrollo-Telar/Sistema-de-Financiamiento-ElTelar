@@ -12,7 +12,7 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.customers.models import CreditCounselor
+from apps.customers.models import Cobranza, CreditCounselor
 from apps.financings.models import Credit, PaymentPlan
 from project.telegram_bot import send_telegram_boleta_movil
 
@@ -26,6 +26,7 @@ from apps.movil.permissions import (
     ROLES_SUPERVISOR_MOVIL,
 )
 from apps.movil.serializers import (
+    CATALOGOS_COBRANZA_MOVIL,
     CierreCajaSerializer,
     DocumentoNotificacionCreateSerializer,
     DocumentoNotificacionSerializer,
@@ -197,6 +198,20 @@ class CarteraMovilAPIView(APIView):
         ahora = timezone.localtime(timezone.now())
         hoy = ahora.date()
 
+        cobranzas_qs = (
+            Cobranza.objects.filter(
+                credito_id__in=credit_ids,
+                estado_cobranza__iexact="PENDIENTE",
+                fecha_registro__year=hoy.year,
+                fecha_registro__month=hoy.month,
+            )
+            .order_by("credito_id", "-fecha_gestion", "-id")
+        )
+        cobranza_activa_por_credito: dict[int, Cobranza] = {}
+        for cob in cobranzas_qs:
+            if cob.credito_id not in cobranza_activa_por_credito:
+                cobranza_activa_por_credito[cob.credito_id] = cob
+
         clientes_map = {}
         creditos_data = []
         cuotas_data = []
@@ -247,6 +262,28 @@ class CarteraMovilAPIView(APIView):
                         if cuota_vigente is not None
                         else None
                     ),
+                    "cobranza_activa": (
+                        {
+                            "id": cob_act.id,
+                            "codigo_gestion": cob_act.codigo_gestion,
+                            "cuota_id": cob_act.cuota_id,
+                            "tipo_cobranza": cob_act.tipo_cobranza,
+                            "tipo_gestion": cob_act.tipo_gestion,
+                            "resultado": cob_act.resultado,
+                            "estado_cobranza": cob_act.estado_cobranza,
+                            "fecha_gestion": cob_act.fecha_gestion.isoformat() if cob_act.fecha_gestion else None,
+                            "fecha_promesa_pago": (
+                                cob_act.fecha_promesa_pago.isoformat() if cob_act.fecha_promesa_pago else None
+                            ),
+                            "fecha_seguimiento": (
+                                cob_act.fecha_seguimiento.isoformat() if cob_act.fecha_seguimiento else None
+                            ),
+                            "observaciones": cob_act.observaciones or "",
+                            "count": cob_act.count,
+                        }
+                        if (cob_act := cobranza_activa_por_credito.get(cred.id)) is not None
+                        else None
+                    ),
                 }
             )
 
@@ -255,7 +292,7 @@ class CarteraMovilAPIView(APIView):
                 "server_time": ahora.isoformat(),
                 "clientes": list(clientes_map.values()),
                 "creditos": creditos_data,
-               
+                "catalogos_cobranza": CATALOGOS_COBRANZA_MOVIL,
             },
             status=status.HTTP_200_OK,
         )
@@ -333,7 +370,15 @@ class GestionCobroListCreateAPIView(APIView):
         if timezone.is_naive(creado_local):
             creado_local = timezone.make_aware(creado_local, timezone.get_current_timezone())
 
-        archivo = request.FILES.get("imagen") or request.FILES.get("file")
+        archivo = (
+            request.FILES.get("imagen")
+            or request.FILES.get("file")
+            or request.FILES.get("foto")
+            or request.FILES.get("image")
+            or request.FILES.get("boleta")
+            or request.FILES.get("comprobante")
+            or next(iter(request.FILES.values()), None)
+        )
         if archivo is not None and archivo.size > MAX_IMAGE_BYTES:
             return Response(
                 {"code": "imagen_muy_grande", "detail": "La imagen excede el tamaño máximo permitido de 10 MB."},
@@ -531,7 +576,15 @@ class ReclasificarCobroAPIView(APIView):
         serializer.is_valid(raise_exception=True)
         v = serializer.validated_data
 
-        archivo = request.FILES.get("imagen") or request.FILES.get("file")
+        archivo = (
+            request.FILES.get("imagen")
+            or request.FILES.get("file")
+            or request.FILES.get("foto")
+            or request.FILES.get("image")
+            or request.FILES.get("boleta")
+            or request.FILES.get("comprobante")
+            or next(iter(request.FILES.values()), None)
+        )
         if archivo is not None and archivo.size > MAX_IMAGE_BYTES:
             return Response(
                 {"code": "imagen_muy_grande", "detail": "La imagen excede el tamaño máximo permitido de 10 MB."},
@@ -608,7 +661,15 @@ class ValidacionManualCobroAPIView(APIView):
         serializer.is_valid(raise_exception=True)
         v = serializer.validated_data
 
-        archivo = request.FILES.get("imagen") or request.FILES.get("file")
+        archivo = (
+            request.FILES.get("imagen")
+            or request.FILES.get("file")
+            or request.FILES.get("foto")
+            or request.FILES.get("image")
+            or request.FILES.get("boleta")
+            or request.FILES.get("comprobante")
+            or next(iter(request.FILES.values()), None)
+        )
         if archivo is not None and archivo.size > MAX_IMAGE_BYTES:
             return Response(
                 {"code": "imagen_muy_grande", "detail": "La imagen excede el tamaño máximo permitido de 10 MB."},
@@ -755,7 +816,15 @@ class SubirImagenBoletaAPIView(APIView):
             cobro__cobrador=request.user,
         )
 
-        archivo = request.FILES.get("imagen") or request.FILES.get("file")
+        archivo = (
+            request.FILES.get("imagen")
+            or request.FILES.get("file")
+            or request.FILES.get("foto")
+            or request.FILES.get("image")
+            or request.FILES.get("boleta")
+            or request.FILES.get("comprobante")
+            or next(iter(request.FILES.values()), None)
+        )
         if archivo is None:
             return Response(
                 {"code": "imagen_requerida", "detail": "Debe adjuntar el archivo en el campo 'imagen' o 'file'."},

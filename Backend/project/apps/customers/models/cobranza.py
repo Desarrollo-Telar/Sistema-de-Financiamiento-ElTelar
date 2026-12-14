@@ -121,7 +121,11 @@ class Cobranza(models.Model):
     def _generar_codigo_gestion(self):
         if not self.codigo_gestion:
             codigo_ui = str(uuid.uuid4())[:8]  # Genera un UUID y toma solo 8 caracteres
-            codigo_asesor = self.asesor_credito.codigo_asesor
+            codigo_asesor = (
+                self.asesor_credito.codigo_asesor
+                if self.asesor_credito_id and self.asesor_credito
+                else "MOV"
+            )
             codigo = f'{codigo_asesor}-{codigo_ui}'
             self.codigo_gestion = codigo
     
@@ -160,9 +164,9 @@ class Cobranza(models.Model):
             self._crear_registro_historial({}, datos_nuevos, 'creacion')
         
         # Vincula la descripcion al comentario
-        if self.observaciones is not None or self.observaciones != '':
+        if self.observaciones and self.asesor_credito_id and getattr(self.asesor_credito, 'usuario_id', None):
             self._crear_comentario()
-        sucursal = self.asesor_credito.sucursal
+        sucursal = self.asesor_credito.sucursal if self.asesor_credito_id and self.asesor_credito else None
         
         
         
@@ -218,10 +222,14 @@ class Cobranza(models.Model):
     
     def _crear_registro_historial(self, datos_anteriores, datos_nuevos, accion):
         """Crea un registro en el historial"""
-        
+        usuario_hist = (
+            self.asesor_credito.usuario
+            if self.asesor_credito_id and self.asesor_credito
+            else getattr(self, "_usuario_actor", None)
+        )
         HistorialCobranza.objects.create(
             cobranza=self,
-            usuario=self.asesor_credito.usuario,
+            usuario=usuario_hist,
             accion=accion,
             datos_anteriores=datos_anteriores,
             datos_nuevos=datos_nuevos
