@@ -106,8 +106,20 @@ class ImagenOther(models.Model):
         verbose_name = "Otra Imagen"
         verbose_name_plural ="Otras Imágenes"
 
-@receiver(post_delete, sender=Imagen)
-def delete_image_files(sender, instance, **kwargs):
-    # instance.image es el campo de imagen en tu modelo Imagen
-    if instance.image:
-        instance.image.delete()
+@receiver(post_delete, sender=ImagenCustomer)
+@receiver(post_delete, sender=ImagenAddress)
+@receiver(post_delete, sender=ImagenGuarantee)
+@receiver(post_delete, sender=ImagenOther)
+def delete_orphan_imagen(sender, instance, **kwargs):
+    image_pk = instance.image_id_id
+    if not image_pk:
+        return
+
+    still_linked = (
+        ImagenCustomer.objects.filter(image_id_id=image_pk).exists()
+        or ImagenAddress.objects.filter(image_id_id=image_pk).exists()
+        or ImagenGuarantee.objects.filter(image_id_id=image_pk).exists()
+        or ImagenOther.objects.filter(image_id_id=image_pk).exists()
+    )
+    if not still_linked:
+        Imagen.objects.filter(pk=image_pk).delete()

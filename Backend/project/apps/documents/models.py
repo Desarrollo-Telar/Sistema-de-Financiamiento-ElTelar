@@ -195,11 +195,23 @@ class DocumentSubsidiary(models.Model):
         verbose_name = "Documento de Sucursal"
         verbose_name_plural = "Documentos de Sucursales"
 
-@receiver(post_delete, sender=Document)
-def delete_document_files(sender, instance, **kwargs):
-    # instance.image es el campo del documento en el modelo de Documentos
-    if instance.document:
-        instance.document.delete()
+@receiver(post_delete, sender=DocumentCustomer)
+@receiver(post_delete, sender=DocumentAddress)
+@receiver(post_delete, sender=DocumentGuarantee)
+@receiver(post_delete, sender=DocumentOther)
+def delete_orphan_document(sender, instance, **kwargs):
+    document_pk = instance.document_id_id
+    if not document_pk:
+        return
+
+    still_linked = (
+        DocumentCustomer.objects.filter(document_id_id=document_pk).exists()
+        or DocumentAddress.objects.filter(document_id_id=document_pk).exists()
+        or DocumentGuarantee.objects.filter(document_id_id=document_pk).exists()
+        or DocumentOther.objects.filter(document_id_id=document_pk).exists()
+    )
+    if not still_linked:
+        Document.objects.filter(pk=document_pk).delete()
 
 
 
@@ -238,6 +250,12 @@ def subir(sender, instance, created, **kwargs):
         except Exception as e:
             print(f"Error descargando el archivo de MinIO: {e}")
             return
+        finally:
+            if os.path.exists(local_path):
+                try:
+                    os.remove(local_path)
+                except OSError:
+                    pass
         
         """
         try:
@@ -250,7 +268,4 @@ def subir(sender, instance, created, **kwargs):
         """ 
 
 
-@receiver(pre_delete, sender=DocumentBank)
-def eliminar_documento_banco(sender,instance,**kwargs):
-    file_path = os.path.join(MEDIA_ROOT, str(instance.document))  
-    instance.document.delete()
+

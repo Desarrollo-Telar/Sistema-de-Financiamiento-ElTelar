@@ -146,7 +146,7 @@ class CarteraMovilAPIView(APIView):
         user = request.user
         role_name = getattr(getattr(user, "rol", None), "role_name", "") or ""
 
-        creditos_qs = Credit.objects.filter(is_paid_off=False).select_related(
+        creditos_qs = Credit.objects.filter(is_paid_off=False, estado_judicial=False).select_related(
             "customer_id", "sucursal", "asesor_de_credito"
         )
 

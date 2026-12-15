@@ -3,10 +3,8 @@ from apps.actividades.models import DocumentoNotificacionCliente
 from apps.financings.models import Banco, Payment
 
 # signals
-from django.db.models.signals import post_save, post_delete
+from django.db.models.signals import post_save
 from django.dispatch import receiver
-
-from project.database_store import minio_client  # asegúrate de que esté importado correctamente
 
 # tiempo
 from datetime import datetime
@@ -92,11 +90,4 @@ def send_message_status_boleta(sender, instance, created, **kwargs):
 
 
 
-@receiver(post_delete, sender=DocumentoNotificacionCliente)
-def eliminar_documento_minio(sender, instance, **kwargs):
-    if instance.document:
-        try:
-            minio_client.remove_object("asiatrip", instance.document.name)
-            print(f"Archivo eliminado: {instance.document.name}")
-        except Exception as e:
-            print(f"Error al eliminar el archivo: {e}")
+

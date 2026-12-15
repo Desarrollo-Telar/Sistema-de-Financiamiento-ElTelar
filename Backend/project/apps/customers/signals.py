@@ -148,14 +148,10 @@ def send_message(sender, instance, created, **kwargs):
 
 @receiver(post_delete, sender=Customer)
 def delete_image_qr_customer(sender, instance, **kwargs):
-    bucket_name = 'asiatrip'
-    object_name = f'qr/codigoQr_{instance.customer_code}.png'
+    from project.storage_cleanup import schedule_file_deletion
 
-    try:
-        minio_client.remove_object(bucket_name, object_name)
-        print('QR eliminado de MinIO')
-    except Exception as e:
-        print(f'Error al eliminar QR de MinIO: {str(e)}')
+    object_name = f'qr/codigoQr_{instance.customer_code}.png'
+    schedule_file_deletion(object_name, check_references=False)
 
 # Notificaciones
 from scripts.notificaciones.creacion_notificacion import creacion_notificacion_administrador_secretaria

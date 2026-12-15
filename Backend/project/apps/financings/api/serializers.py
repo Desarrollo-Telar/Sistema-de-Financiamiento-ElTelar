@@ -1,4 +1,6 @@
 # SERIALIZADOR
+from collections.abc import Mapping
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from rest_framework import serializers
 
 # FORMATO
@@ -128,9 +130,44 @@ class DetailsGuaranteesSerializer(serializers.ModelSerializer):
         fields = '__all__'
 
 class DisbursementSerializer(serializers.ModelSerializer):
+    DECIMAL_FIELDS = (
+        'monto_credito',
+        'monto_credito_agregar',
+        'monto_credito_cancelar',
+        'saldo_anterior',
+        'honorarios',
+        'poliza_seguro',
+        'monto_desembolsado',
+        'total_gastos',
+        'monto_total_desembolso',
+        'total_t',
+        'gastos_administrativos',
+    )
+
     class Meta:
         model = Disbursement
         fields = '__all__'
+
+    def to_internal_value(self, data):
+        if isinstance(data, Mapping):
+            mutable_data = data.copy() if hasattr(data, 'copy') else dict(data)
+            for field_name in self.DECIMAL_FIELDS:
+                if field_name not in mutable_data:
+                    continue
+                raw_val = mutable_data.get(field_name)
+                if raw_val in (None, ''):
+                    continue
+                try:
+                    dec_val = Decimal(str(raw_val).strip())
+                    if dec_val.is_finite():
+                        quantized = dec_val.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+                        if quantized == Decimal('0.00'):
+                            quantized = Decimal('0.00')
+                        mutable_data[field_name] = str(quantized)
+                except (InvalidOperation, ValueError):
+                    pass
+            data = mutable_data
+        return super().to_internal_value(data)
 
     def to_representation(self,instance):
         return {

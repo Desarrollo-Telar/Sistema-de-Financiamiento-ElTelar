@@ -75,6 +75,22 @@
 
 
 
+    <!-- Processing Overlay -->
+    <div id="registration-loading-overlay" class="registration-loading-overlay hidden" role="status" aria-live="polite" aria-modal="true">
+        <div class="registration-loading-card">
+            <div class="registration-spinner-wrapper">
+                <div class="registration-spinner-ring"></div>
+                <i id="registration-loading-icon" class="fa-solid fa-file-invoice-dollar registration-spinner-icon"></i>
+            </div>
+            <h3 id="registration-loading-title" class="registration-loading-title">Procesando registro del crédito...</h3>
+            <p id="registration-loading-step" class="registration-loading-step">Preparando información...</p>
+            <div class="registration-progress-bar">
+                <div class="registration-progress-indeterminate"></div>
+            </div>
+            <span class="registration-loading-note">Por favor, no cierre ni recargue esta ventana.</span>
+        </div>
+    </div>
+
     <!-- Toast container -->
     <div id="toast-container" class="toast-container"></div>
 </div>
