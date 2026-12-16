@@ -7,6 +7,7 @@ from pathlib import Path
 
 # MODELS
 from apps.financings.models import Invoice
+from scripts.INFILE.consulta_nit import consulta_receptor
 
 # ==========================
 # CONFIGURACIÓN GLOBAL
@@ -44,6 +45,11 @@ def calculo_monto_impuesto(monto: Union[str, float, int, Decimal]) -> Decimal:
     """Calcula el valor del impuesto (IVA) a partir de un monto con IVA."""
     monto_gravable = calculo_monto_gravable(monto)
     return (monto_gravable * IVA_RATE).quantize(DECIMAL_PLACES, rounding=ROUND_HALF_UP)
+
+
+def nit_receptor_valido(nit: str):
+    resultado = consulta_receptor(nit)
+    return resultado.get('nit')
 
 # ==========================
 # FUNCIÓN PRINCIPAL: GENERAR XML

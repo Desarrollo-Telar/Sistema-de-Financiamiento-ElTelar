@@ -6,6 +6,7 @@ from dotenv import load_dotenv
 
 # modelo
 from apps.financings.models import Invoice
+from apps.actividades.utils import log_user_action, log_system_event
 
 # Cargar variables de entorno desde el archivo .env
 load_dotenv()
@@ -169,11 +170,13 @@ class FELApiClient:
             try:
                 result_data = response.json()
             except requests.exceptions.JSONDecodeError:
-                return {
+                informacion_error = {
                     "status": "error",
                     "http_code": response.status_code,
                     "response": response.text,
                 }
+                log_system_event('Error de respuesta JSON', "ERROR", 'Sistema', 'Facturación', f'{informacion_error}', informacion_error)
+                return informacion_error
 
             if response.status_code == 200 and result_data.get("resultado") is True:
                 factura = self._guardar_factura_certificada(
@@ -200,7 +203,10 @@ class FELApiClient:
             }
 
         except Exception as e:
-            return {"status": "exception", "message": str(e)}
+            informacion_error = {"status": "exception", "message": str(e)}
+            log_system_event('Error de respuesta', "ERROR", 'Sistema', 'Facturación', f'{informacion_error}', informacion_error)
+            return informacion_error
+             
 
     def enviar_xml_manual(
         self,
