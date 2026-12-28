@@ -231,7 +231,7 @@ def guardar_xml_recibo(recibo, nombre_archivo: str = "recibo.xml") -> str:
 
     # Enviar XML a la API FEL
     respuesta_api = fel_client.enviar_xml(xml_content, recibo)
-    print("Respuesta de la API FEL:", respuesta_api)
+    #print("Respuesta de la API FEL:", respuesta_api)
    
 
     # Guardar el archivo

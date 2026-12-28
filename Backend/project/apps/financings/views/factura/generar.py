@@ -45,7 +45,8 @@ def generar_factura(request, id):
         return redirect('index')
 
     try:
-        if not consulta_receptor(recibo.cliente.number_nit):
+        resultado_consulta = consulta_receptor(recibo.cliente.number_nit)
+        if not resultado_consulta.get('resultado_evaluacion'):
             messages.error(request, "NIT NO VÁLIDO")
             return redirect('index')
 

@@ -30,6 +30,7 @@ def reportes_generales_acreedores(request):
     anio = datetime.now().year
     filtro_seleccionado = 'mora_pagada'  # Valor predeterminado
     total = 0
+    sucursal_id = request.session.get('sucursal_id')
 
     if request.method == 'POST':
         mes = request.POST.get('mes')
@@ -69,7 +70,7 @@ def reportes_generales_acreedores(request):
         filtro_dinamico = {filtros_validos[filtro_seleccionado]: 0}
         
         
-        reportes = Recibo.objects.filter(filters).filter(**filtro_dinamico)
+        reportes = Recibo.objects.filter(filters, sucursal_id=sucursal_id).filter(**filtro_dinamico)
         for reporte in reportes:
             if filtro_seleccionado == 'mora_pagada':
                 total += reporte.mora_pagada
@@ -111,6 +112,7 @@ def reportes_generales_seguros(request):
     anio = datetime.now().year
     filtro_seleccionado = 'mora_pagada'  # Valor predeterminado
     total = 0
+    sucursal_id = request.session.get('sucursal_id')
 
     if request.method == 'POST':
         mes = request.POST.get('mes')
@@ -148,7 +150,7 @@ def reportes_generales_seguros(request):
             return redirect('report_pagos_generales_seguros',str(anio), str(mes))
         filtro_dinamico = {filtros_validos[filtro_seleccionado]: 0}
         
-        reportes = Recibo.objects.filter(filters).filter(**filtro_dinamico)
+        reportes = Recibo.objects.filter(filters, sucursal_id=sucursal_id).filter(**filtro_dinamico)
         for reporte in reportes:
             if filtro_seleccionado == 'mora_pagada':
                 total += reporte.mora_pagada

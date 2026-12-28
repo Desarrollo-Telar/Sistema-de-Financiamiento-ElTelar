@@ -139,18 +139,28 @@ def consulta_receptor(nit_consulta):
         print("Resultado de la Consulta:")
         print(resultado)
         
-        mensaje_resultado = resultado.get('mensaje','')
+        if not isinstance(resultado, dict):
+            resultado = {'nit': nit_consulta, 'nombre': '', 'mensaje': 'Respuesta inválida de la API'}
 
-        if mensaje_resultado == 'NIT no válido':
+        mensaje_resultado = resultado.get('mensaje', '')
+        status_error = resultado.get('status') in ('error', 'exception')
+
+        if mensaje_resultado == 'NIT no válido' or status_error:
             log_system_event(
                 f'EVALUACION DE NIT NO VALIDO DEL RECEPTOR: {nit_consulta}',
                 'WARNING',
                 'scripts.INFILE.consulta_nit.consulta_receptor',
                 'Facturas'
             )
-            return False
+            return {
+                'resultado_evaluacion': False,
+                **resultado
+            }
         
-        return True
+        return {
+            'resultado_evaluacion': True,
+            **resultado
+        }
 
     except ValueError as e:
         print(f"Error de Configuración: {e}")
@@ -161,8 +171,12 @@ def consulta_receptor(nit_consulta):
             'Facturas',
             e
         )
-
-        return False
+        return {
+            'resultado_evaluacion': False,
+            'nit': nit_consulta,
+            'nombre': '',
+            'mensaje': str(e)
+        }
     except Exception as e:
         print(f"Ocurrió un error inesperado: {e}")
         log_system_event(
@@ -172,6 +186,11 @@ def consulta_receptor(nit_consulta):
             'Facturas',
             e
         )
-        return False
+        return {
+            'resultado_evaluacion': False,
+            'nit': nit_consulta,
+            'nombre': '',
+            'mensaje': str(e)
+        }
 # Ejecutar el ejemplo
 # ejemplo_uso_consulta_receptor()

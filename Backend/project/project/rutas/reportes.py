@@ -24,8 +24,10 @@ urlpatterns_reports = [
     path('reporte/pagos/seguros/<str:anio>/<str:mes>/', login_required(report_pagos_generales_seguros),name='report_pagos_generales_seguros'),
 
     path('reporte/creditos/',login_required(ReporteCreditos.as_view()),name='report_creditos_excel'),
+    path('reporte/pagos/creditos/',login_required(ReportePagosCreditos.as_view()),name='reporte_pagos_creditos_dinamico'),
 
     path('reporte/acreedores/',login_required(ReporteAcreedores.as_view()),name='report_acreedores_excel'),
+    path('reporte/pagos/acreedores/',login_required(ReportePagosAcreedores.as_view()),name='reporte_pagos_acreedores_dinamico'),
     
     path('reporte/pagos/creditos/<str:filtro_seleccionado>/<str:anio>/<str:mes>/<str:total>/',login_required(report_pagos),name='reporte_pagos_excel'),
     path('reporte/pagos/acreedores/<str:filtro_seleccionado>/<str:anio>/<str:mes>/<str:total>/',login_required(report_pagos_acreedores),name='report_pagos_acreedores_excel'),

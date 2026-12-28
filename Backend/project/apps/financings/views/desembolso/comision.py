@@ -273,7 +273,8 @@ def agregar_comision_gastos_administrativos(request, id):
     # Validar NIT ante SAT cuando no sea Consumidor Final (CF)
     if nit_receptor != "CF":
         try:
-            nit_valido = consulta_receptor(nit_receptor)
+            resultado_consulta = consulta_receptor(nit_receptor)
+            nit_valido = resultado_consulta.get('resultado_evaluacion', False)
         except Exception:
             nit_valido = False
 
